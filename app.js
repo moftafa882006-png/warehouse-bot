@@ -136,6 +136,14 @@
       h('h2', { text: title }),
       sub ? h('p', { text: sub }) : null);
   }
+  function syncText(cfg) {
+    var v = cfg && cfg.last_sync;
+    if (!v) return 'لسه مفيش مزامنة';
+    var d = new Date(String(v).replace(' ', 'T'));
+    if (isNaN(d.getTime())) return 'آخر مزامنة: ' + v;
+    return 'آخر مزامنة ' + d.toLocaleString('ar-EG-u-nu-latn',
+      { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  }
   function monthNote(m) {
     var n = Number(m.days_logged || 0);
     if (!n) return 'مفيش أي يوم مسجّل الشهر ده';
@@ -435,6 +443,9 @@
     var priceInputs = {};
     var pricesCard = h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', { text: 'الأسعار' }), h('span', { class: 'muted', text: 'سعر البرميل · أول ٦ أصناف' })),
+      (d.items || []).every(function (it) { return !Number(it.price); })
+        ? h('p', { class: 'muted', style: 'margin-bottom:10px;color:var(--gold)', text: 'كل الأسعار لسه صفر — سجّل سعر البرميل عشان نحسب قيمة المخزون وتكلفة الخامات.' })
+        : null,
       h('div', { class: 'rows' }, (d.items || []).slice(0, 6).map(function (it) {
         var inp = h('input', { type: 'number', min: '0', step: '1', value: String(it.price || 0), style: 'margin:0;padding:8px;width:96px' });
         priceInputs[it.name] = inp;
@@ -480,8 +491,8 @@
         h('div', { class: 'user-row' },
           h('div', { class: 'info' },
             h('b', { text: 'مخزن-وحساب-يومي' }),
-            h('span', { class: 'muted', text: 'شيت جوجل · ' + (d.items || []).length + ' صنف · آخر استيراد ' + (cfg.imported_at || '—') })),
-          h('span', { class: 'badge gold', text: 'مستورد' }))),
+            h('span', { class: 'muted', text: 'شيت جوجل · ' + (d.items || []).length + ' صنف · ' + syncText(cfg) })),
+          h('span', { class: 'badge ' + (cfg.last_sync ? 'green' : 'gold'), text: cfg.last_sync ? 'متزامن' : 'لسه' }))),
       pricesCard,
       h('p', { class: 'footer-note', text: 'بوت المخزن · نسخة ' + (CFG.version || '1.0.0') }));
   }
