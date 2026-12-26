@@ -4,5 +4,5 @@
 window.WH_CONFIG = {
   url: 'https://libxtscfgbxudkssyszj.supabase.co',
   key: 'sb_publishable_uQgluGg4VJiYyAlgh63g9Q_BCt3dDhJ',
-  version: '1.1.0'
+  version: '1.1.1'
 };
