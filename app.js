@@ -57,6 +57,7 @@
     overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M4.5 12a7.5 7.5 0 0 1 .1-1.2l-1.7-1.3 1.9-3.3 2 .8a7.5 7.5 0 0 1 2-1.2l.3-2.1h3.8l.3 2.1a7.5 7.5 0 0 1 2 1.2l2-.8 1.9 3.3-1.7 1.3a7.5 7.5 0 0 1 0 2.4l1.7 1.3-1.9 3.3-2-.8a7.5 7.5 0 0 1-2 1.2l-.3 2.1h-3.8l-.3-2.1a7.5 7.5 0 0 1-2-1.2l-2 .8-1.9-3.3 1.7-1.3A7.5 7.5 0 0 1 4.5 12z"/>',
     log: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+    mic: '<path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>',
     alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
   };
   function icon(name) {
@@ -298,6 +299,90 @@
           : h('div', { class: 'empty', text: 'مفيش تنبيهات' })));
   }
 
+  /* ---------- الإدخال بالكلام العادي + الريك الصوتي ---------- */
+  var AI_URL = (CFG.url || '') + '/functions/v1/wh-ai';
+
+  function aiParse(payload) {
+    return fetch(AI_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    }).then(function (res) {
+      return res.json().catch(function () { return null; }).then(function (data) {
+        if (!res.ok) {
+          var e = new Error((data && data.error) || 'ai');
+          e.status = res.status; e.data = data;
+          throw e;
+        }
+        return data;
+      });
+    });
+  }
+
+  var AI_MSG = {
+    no_key: 'الذكاء الاصطناعي لسه مش متظبط — استخدم الفورم تحت',
+    unauthorized: 'الجلسة خلصت — ادخل تاني',
+    forbidden: 'الصلاحية دي مش بتسجّل حركة',
+    ai_failed: 'الذكاء الاصطناعي مش راضي يرد دلوقتي — جرب تاني',
+    ai_unreachable: 'مش قادر أوصل للذكاء الاصطناعي',
+    ai_bad_output: 'مش فاهم الكلام — جرب تكتبه تاني',
+    empty_input: 'اكتب حاجة الأول',
+    too_long: 'الكلام طويل — اختصره',
+    audio_too_large: 'الريك طويل — سجّل أقل من دقيقة'
+  };
+
+  // تسجيل صوت WAV من المتصفح (16 كيلو mono) — أوسع صيغة مدعومة
+  function recordAudio() {
+    return navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      var ctx = new Ctx();
+      var src = ctx.createMediaStreamSource(stream);
+      var proc = ctx.createScriptProcessor(4096, 1, 1);
+      var chunks = [];
+      proc.onaudioprocess = function (e) { chunks.push(new Float32Array(e.inputBuffer.getChannelData(0))); };
+      src.connect(proc);
+      proc.connect(ctx.destination);
+      return {
+        rate: ctx.sampleRate,
+        stop: function () {
+          proc.disconnect(); src.disconnect();
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          ctx.close();
+          return encodeWav(chunks, ctx.sampleRate);
+        }
+      };
+    });
+  }
+
+  function encodeWav(chunks, rate) {
+    var len = 0;
+    chunks.forEach(function (c) { len += c.length; });
+    var all = new Float32Array(len), off = 0;
+    chunks.forEach(function (c) { all.set(c, off); off += c.length; });
+    var target = 16000;
+    var ratio = rate / target;
+    var outLen = Math.floor(len / ratio);
+    var pcm = new Int16Array(outLen);
+    for (var i = 0; i < outLen; i++) {
+      var s = all[Math.floor(i * ratio)] || 0;
+      s = Math.max(-1, Math.min(1, s));
+      pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+    }
+    var buf = new ArrayBuffer(44 + pcm.length * 2);
+    var v = new DataView(buf);
+    function str(o, s) { for (var j = 0; j < s.length; j++) v.setUint8(o + j, s.charCodeAt(j)); }
+    str(0, 'RIFF'); v.setUint32(4, 36 + pcm.length * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, target, true); v.setUint32(28, target * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, pcm.length * 2, true);
+    for (var k = 0; k < pcm.length; k++) v.setInt16(44 + k * 2, pcm[k], true);
+    var bytes = new Uint8Array(buf), bin = '';
+    for (var b = 0; b < bytes.length; b += 8192) {
+      bin += String.fromCharCode.apply(null, bytes.subarray(b, b + 8192));
+    }
+    return { b64: btoa(bin), mime: 'audio/wav' };
+  }
+
   function screenLog(d) {
     var items = d.items || [];
     var today = d.date || new Date().toISOString().slice(0, 10);
@@ -314,6 +399,134 @@
     });
     var msg = h('p', { class: 'msg' });
     var btn = h('button', { class: 'btn gold', type: 'submit', text: 'تسجيل الحركة' });
+
+    /* ---- صندوق الكلام العادي + الريك ---- */
+    var aiMsg = h('p', { class: 'msg' });
+    var aiText = h('textarea', {
+      rows: '2', maxlength: '2000', id: 'ai-text',
+      placeholder: 'مثال: استخدمت ٣ براميل من صنف ١، إيراد ٢٠ ألف، تشغيل ١٥٠٠',
+      style: 'resize:vertical;min-height:64px;margin-bottom:10px'
+    });
+    var confirmBox = h('div', null);
+    var rec = null;
+    var micBtn = h('button', {
+      class: 'icon-btn', type: 'button', title: 'ريك صوتي', 'aria-label': 'ريك صوتي',
+      style: 'width:48px;height:48px;flex:none'
+    }, icon('mic'));
+
+    function aiError(err) {
+      if (err && err.status === 401) { handleAuthError(err); return; }
+      aiMsg.textContent = (err && AI_MSG[err.message]) || 'حصل خطأ — جرب تاني';
+    }
+
+    function draftCard(draft) {
+      var body = h('div', null);
+      function line(k, v, strong) {
+        body.appendChild(h('div', { class: 'row', style: 'padding:4px 0' },
+          h('span', { class: 'name', text: k }),
+          h('span', { class: 'num', style: 'flex:1;text-align:left' + (strong ? ';color:var(--gold-2);font-weight:700' : ''), text: v })));
+      }
+      line('التاريخ', dayLabel(draft.day));
+      line('الإيراد', draft.revenue === null ? 'مش مذكور' : money(draft.revenue) + ' ج', true);
+      line('التشغيل', draft.operating === null ? 'مش مذكور' : money(draft.operating) + ' ج', true);
+      var names = Object.keys(draft.items || {});
+      if (names.length) {
+        names.forEach(function (n) { line(n, money(draft.items[n]) + ' برميل'); });
+      } else {
+        line('الأصناف', 'مفيش أصناف');
+      }
+      if (draft.transcript) {
+        body.appendChild(h('p', { class: 'muted', style: 'margin-top:8px', text: 'اللي سمعته: ' + draft.transcript }));
+      }
+      if (draft.notes) {
+        body.appendChild(h('p', { class: 'muted', style: 'margin-top:4px', text: draft.notes }));
+      }
+      if (draft.dropped && draft.dropped.length) {
+        body.appendChild(h('p', { class: 'muted', style: 'margin-top:4px;color:var(--red)', text: 'اتجاهل: ' + draft.dropped.join('، ') }));
+      }
+
+      var save = h('button', { class: 'btn gold', text: 'تأكيد التسجيل' });
+      var cancel = h('button', { class: 'btn ghost', style: 'margin-top:8px', text: 'إلغاء' });
+      save.addEventListener('click', function () {
+        save.disabled = true;
+        rpc('wh_log_daily', {
+          p_token: state.token,
+          p_day: String(draft.day),
+          p_revenue: String(draft.revenue === null ? 0 : draft.revenue),
+          p_operating: String(draft.operating === null ? 0 : draft.operating),
+          p_items: draft.items || {}
+        }).then(function (res) {
+          save.disabled = false;
+          if (res && res.error) { aiMsg.textContent = logError(res); return; }
+          toast('اتسجل — شكرًا', 'ok');
+          go('log', true);
+        }).catch(function (err) {
+          save.disabled = false;
+          if (!handleAuthError(err)) aiMsg.textContent = 'مش قادر أسجّل دلوقتي';
+        });
+      });
+      cancel.addEventListener('click', function () { confirmBox.textContent = ''; });
+
+      return h('div', { class: 'card', style: 'border-color:#3a2f18;background:linear-gradient(165deg,#1c1710,#111116 70%)' },
+        h('div', { class: 'card-head' },
+          h('h3', { text: 'ده اللي فهمته' }),
+          h('span', { class: 'badge gold', text: 'راجعه قبل الحفظ' })),
+        body,
+        h('div', { style: 'margin-top:12px' }, save, cancel));
+    }
+
+    function runAi(payload) {
+      aiMsg.textContent = '';
+      confirmBox.textContent = '';
+      aiMsg.style.color = 'var(--muted)';
+      aiMsg.textContent = 'بفهم الكلام...';
+      payload.token = state.token;
+      aiParse(payload).then(function (res) {
+        aiMsg.textContent = '';
+        aiMsg.style.color = '';
+        confirmBox.appendChild(draftCard(res.draft));
+      }).catch(function (err) {
+        aiMsg.style.color = '';
+        aiMsg.textContent = '';
+        aiError(err);
+      });
+    }
+
+    var aiBtn = h('button', { class: 'btn gold', type: 'button', text: 'افهم الكلام' });
+    aiBtn.addEventListener('click', function () {
+      var t = aiText.value.trim();
+      if (!t) { aiMsg.textContent = 'اكتب حاجة الأول'; return; }
+      runAi({ text: t });
+    });
+
+    micBtn.addEventListener('click', function () {
+      if (rec) {
+        var audio = rec.stop();
+        rec = null;
+        micBtn.style.color = '';
+        aiMsg.textContent = 'بفرّغ الريك...';
+        runAi({ audio: audio.b64, mime: audio.mime });
+        return;
+      }
+      aiMsg.textContent = '';
+      aiMsg.style.color = '';
+      recordAudio().then(function (r) {
+        rec = r;
+        micBtn.style.color = 'var(--red)';
+        aiMsg.textContent = 'بيسمع... دوس تاني لما تخلص';
+      }).catch(function () {
+        aiMsg.textContent = 'مش قادر أفتح المايك — اسمح للمتصفح بالوصول';
+      });
+    });
+
+    var aiBox = h('div', { class: 'card' },
+      h('div', { class: 'card-head' },
+        h('h3', { text: 'اكتب أو اتكلم' }),
+        h('span', { class: 'muted', text: 'بالكلام العادي' })),
+      aiText,
+      h('div', { style: 'display:flex;gap:8px;align-items:center' }, aiBtn, micBtn),
+      aiMsg,
+      confirmBox);
 
     var form = h('form', {
       class: 'log-form',
@@ -357,11 +570,12 @@
       msg, btn);
 
     return h('div', null,
-      pageHead('تسجيل حركة اليوم', 'اكتب الأرقام بالكلام العادي — والبوت يحسب'),
+      pageHead('تسجيل حركة اليوم', 'اكتب بالكلام العادي أو سجّل صوتك — والبوت يحسب'),
       d.today ? h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', { text: 'مسجّل بالفعل النهاردة' }), h('span', { class: 'badge gold', text: 'تعديل' })),
         h('p', { class: 'muted', text: 'إيراد ' + money(d.today.revenue) + ' · تشغيل ' + money(d.today.operating) + ' · صافي ' + money(d.today.net) }),
         h('p', { class: 'hint', text: 'لو سجلت تاني هيستبدل أرقام اليوم.' })) : null,
+      aiBox,
       form);
   }
   function logError(res) {
