@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://libxtscfgbxudkssyszj.supabase.co; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0a0a0c">
+<title>بوت المخزن</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&display=swap" rel="stylesheet">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- شاشة الدخول -->
+<section id="login" class="login" hidden>
+  <div class="login-card">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+        <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+      </svg>
+    </div>
+    <h1>بوت المخزن</h1>
+    <p class="muted">ادخل برقم الموبايل والكود بتاعك</p>
+    <form id="login-form" autocomplete="on" novalidate>
+      <label for="phone">رقم الموبايل</label>
+      <input id="phone" name="phone" type="tel" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" maxlength="20" required>
+      <label for="code">الكود</label>
+      <input id="code" name="code" type="password" inputmode="numeric" dir="ltr" placeholder="••••••" maxlength="8" required>
+      <button type="submit" class="btn gold" id="login-btn">دخول</button>
+      <p id="login-msg" class="msg" role="alert"></p>
+    </form>
+    <p class="hint">الدخول مرة واحدة بس — الجهاز هيفضل فاكرك.</p>
+  </div>
+</section>
+
+<!-- التطبيق -->
+<div id="app" hidden>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo small" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+          <path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>
+        </svg>
+      </div>
+      <div>
+        <h1>بوت المخزن</h1>
+        <p class="muted" id="who">—</p>
+      </div>
+    </div>
+    <button id="logout" class="icon-btn" title="خروج" aria-label="خروج">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/>
+      </svg>
+    </button>
+  </header>
+
+  <main id="view" aria-live="polite"></main>
+
+  <nav id="tabs" class="tabs" aria-label="التنقل"></nav>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
