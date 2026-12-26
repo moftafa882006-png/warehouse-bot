@@ -597,7 +597,7 @@
     bad_username: 'اليوزر لازم ٣ حروف على الأقل: حروف إنجليزي صغيرة وأرقام و _ بس',
     bad_name: 'الاسم مطلوب',
     bad_role: 'الصلاحية غلط',
-    weak_code: 'الكود لازم ٦-٨ أرقام',
+    weak_password: 'الباسورد لازم ٦ خانات على الأقل',
     exists: 'اليوزر ده موجود بالفعل',
     not_found: 'المستخدم مش موجود',
     cannot_disable_self: 'مش تقدر توقف حسابك'
@@ -630,7 +630,7 @@
         h('option', { value: 'accountant', text: 'محاسب — تقارير بس' }),
         h('option', { value: 'supervisor', text: 'مشرف مخزن — تسجيل بس' }),
         h('option', { value: 'owner', text: 'صاحب الورشة — صلاحية كاملة' }));
-      var code = h('input', { type: 'password', inputmode: 'numeric', dir: 'ltr', placeholder: '٦ أرقام', maxlength: '8' });
+      var code = h('input', { type: 'password', dir: 'ltr', placeholder: '٦ خانات على الأقل', maxlength: '72', autocomplete: 'new-password' });
       var msg = h('p', { class: 'msg' });
       var btn = h('button', { class: 'btn gold', type: 'submit', text: 'إضافة المستخدم' });
       var form = h('form', {
@@ -658,7 +658,7 @@
         h('label', { text: 'اليوزر (حروف إنجليزي صغيرة وأرقام و _)' }), uname,
         h('label', { text: 'الاسم' }), name,
         h('label', { text: 'الصلاحية' }), role,
-        h('label', { text: 'كود الدخول (٦-٨ أرقام)' }), code,
+        h('label', { text: 'الباسورد (٦ خانات على الأقل — حروف وأرقام ورموز)' }), code,
         msg, btn);
       return form;
     })();
@@ -709,13 +709,13 @@
                   toast('اتغير اليوزر لـ @' + res.username, 'ok'); go('settings', true);
                 }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر', 'err'); });
             } }),
-            h('button', { class: 'badge', type: 'button', text: 'كود جديد', onclick: function () {
-              var v = window.prompt('كود جديد لـ ' + u.name + ' (٦-٨ أرقام)', '');
+            h('button', { class: 'badge', type: 'button', text: 'باسورد جديد', onclick: function () {
+              var v = window.prompt('باسورد جديد لـ ' + u.name + ' (٦ خانات على الأقل — حروف وأرقام ورموز)', '');
               if (!v) return;
               rpc('wh_user_code', { p_token: state.token, p_username: u.username, p_code: v.trim() })
                 .then(function (res) {
                   if (res && res.error) { toast(SET_ERR[res.error] || 'مش قادر', 'err'); return; }
-                  toast('اتغير الكود — الجلسات القديمة اتقفلت', 'ok');
+                  toast('اتغير الباسورد — جلسات المستخدم ده اتقفلت', 'ok');
                 }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر', 'err'); });
             } }),
             h('button', { class: 'badge' + (u.active ? '' : ' green'), type: 'button', text: u.active ? 'إيقاف' : 'تشغيل', onclick: function () {
@@ -812,7 +812,7 @@
     var uname = document.getElementById('uname').value.trim().toLowerCase();
     var code = document.getElementById('code').value.trim();
     msg.textContent = '';
-    if (!uname || !code) { msg.textContent = 'اكتب اليوزر والكود'; return; }
+    if (!uname || !code) { msg.textContent = 'اكتب اليوزر والباسورد'; return; }
     btn.disabled = true;
     rpc('wh_login', { p_username: uname, p_code: code }).then(function (res) {
       btn.disabled = false;
@@ -820,7 +820,7 @@
       if (res && res.error === 'too_many_attempts') {
         msg.textContent = 'محاولات كتير — استنى ربع ساعة وجرب تاني';
       } else {
-        msg.textContent = 'اليوزر أو الكود غلط';
+        msg.textContent = 'اليوزر أو الباسورد غلط';
       }
     }).catch(function () {
       btn.disabled = false;
@@ -828,6 +828,22 @@
     });
   });
 
+  function changeMyPassword() {
+    var oldPw = window.prompt('الباسورد الحالي:');
+    if (!oldPw) return;
+    var newPw = window.prompt('الباسورد الجديد (٦ خانات على الأقل — حروف وأرقام ورموز):');
+    if (!newPw) return;
+    if (newPw.length < 6) { toast('الباسورد لازم ٦ خانات على الأقل', 'err'); return; }
+    rpc('wh_change_code', { p_token: state.token, p_old: oldPw, p_new: newPw })
+      .then(function (res) {
+        if (res && res.error === 'bad_code') { toast('الباسورد الحالي غلط', 'err'); return; }
+        if (res && res.error === 'weak_password') { toast('الباسورد الجديد قصير', 'err'); return; }
+        toast('اتغير الباسورد — باقي الأجهزة اتقفلت', 'ok');
+      })
+      .catch(function (err) { if (!handleAuthError(err)) toast('مش قادر أغيّر الباسورد', 'err'); });
+  }
+
+  document.getElementById('passwd').addEventListener('click', changeMyPassword);
   document.getElementById('logout').addEventListener('click', logout);
 
   var saved = localStorage.getItem(TOKEN_KEY);
