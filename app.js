@@ -136,6 +136,12 @@
       h('h2', { text: title }),
       sub ? h('p', { text: sub }) : null);
   }
+  function monthNote(m) {
+    var n = Number(m.days_logged || 0);
+    if (!n) return 'مفيش أي يوم مسجّل الشهر ده';
+    return 'محتسب على ' + n + (n === 1 ? ' يوم مسجّل' : ' أيام مسجّلة') + ' في الشهر' +
+      (m.first_day ? ' (آخر تسجيل ' + dayLabel(m.first_day) + ')' : '');
+  }
   function statCard(label, value, opts) {
     opts = opts || {};
     return h('div', { class: 'stat' + (opts.hero ? ' hero' : '') },
@@ -175,7 +181,8 @@
     return h('div', null,
       pageHead('لوحة التقارير', dayLabel(new Date().toISOString()) + ' · الأسبوع الحالي'),
       h('div', { class: 'stats' },
-        statCard('صافي الشهر', money(m.net), { hero: true, delta: m.delta_pct }),
+        statCard('صافي الشهر (حتى النهاردة)', money(m.net), { hero: true, delta: m.delta_pct }),
+        h('div', { class: 'muted', style: 'margin:-6px 4px 10px', text: monthNote(m) }),
         statCard('الإيراد', money(m.revenue)),
         statCard('التكلفة', money(m.cost))),
       h('div', { class: 'card' },
@@ -216,7 +223,18 @@
       pageHead('المخزون', 'الرصيد الحالي وقيمة المخزون'),
       h('div', { class: 'stats' },
         statCard('إجمالي البراميل الباقية', money(d.total_remaining)),
-        statCard('قيمة المخزون', money(d.total_value) + ' ج')),
+        Number(d.priced_items || 0) > 0
+          ? statCard('قيمة المخزون', money(d.total_value) + ' ج')
+          : statCard('قيمة المخزون', 'السعر مش متسجل')),
+      Number(d.unpriced_items || 0) > 0
+        ? h('div', { class: 'card', style: 'border-color:#3a2f18' },
+            h('div', { class: 'row' },
+              h('span', { style: 'color:var(--gold)' }, icon('alert')),
+              h('span', { class: 'muted', style: 'margin-inline-start:8px',
+                text: (Number(d.priced_items || 0) === 0
+                  ? 'مفيش أي صنف ليه سعر مسجّل، فمش بنحسب قيمة المخزون. سجّل سعر البرميل لكل صنف من الإعدادات ← الأسعار.'
+                  : 'فيه ' + d.unpriced_items + ' صنف من غير سعر — القيمة فوق محسوبة على ' + d.priced_items + ' صنف بس.') })))
+        : null,
       h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', { text: 'الأصناف' }), h('span', { class: 'muted', text: items.length + ' صنف' })),
         h('div', { class: 'rows' }, items.map(function (i) {
