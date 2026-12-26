@@ -301,9 +301,9 @@
         btn.disabled = true;
         rpc('wh_log_daily', {
           p_token: state.token,
-          p_day: dateInput.value,
-          p_revenue: Number(revInput.value || 0),
-          p_operating: Number(opInput.value || 0),
+          p_day: String(dateInput.value || ''),
+          p_revenue: String(Number(revInput.value || 0)),
+          p_operating: String(Number(opInput.value || 0)),
           p_items: payload
         }).then(function (res) {
           btn.disabled = false;
@@ -430,7 +430,7 @@
         onclick: function () {
           var names = Object.keys(priceInputs);
           Promise.all(names.map(function (n) {
-            return rpc('wh_price_set', { p_token: state.token, p_name: n, p_price: Number(priceInputs[n].value || 0) });
+            return rpc('wh_price_set', { p_token: state.token, p_name: n, p_price: String(Number(priceInputs[n].value || 0)) });
           })).then(function () { toast('تم حفظ الأسعار', 'ok'); })
             .catch(function (err) { if (!handleAuthError(err)) toast('مش قادر أحفظ', 'err'); });
         }
