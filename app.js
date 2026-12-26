@@ -57,6 +57,7 @@
     overview: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     settings: '<circle cx="12" cy="12" r="3"/><path d="M4.5 12a7.5 7.5 0 0 1 .1-1.2l-1.7-1.3 1.9-3.3 2 .8a7.5 7.5 0 0 1 2-1.2l.3-2.1h3.8l.3 2.1a7.5 7.5 0 0 1 2 1.2l2-.8 1.9 3.3-1.7 1.3a7.5 7.5 0 0 1 0 2.4l1.7 1.3-1.9 3.3-2-.8a7.5 7.5 0 0 1-2 1.2l-.3 2.1h-3.8l-.3-2.1a7.5 7.5 0 0 1-2-1.2l-2 .8-1.9-3.3 1.7-1.3A7.5 7.5 0 0 1 4.5 12z"/>',
     log: '<path d="M12 5v14"/><path d="M5 12h14"/>',
+    items: '<path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="M4 6h.01"/><path d="M4 12h.01"/><path d="M4 18h.01"/>',
     mic: '<path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>',
     alert: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/>'
   };
@@ -84,12 +85,12 @@
   }
   var ROLE_AR = { owner: 'صاحب الورشة', accountant: 'المحاسب', supervisor: 'مشرف المخزن' };
   var TABS = {
-    owner: ['overview', 'stock', 'reports', 'log', 'settings'],
-    accountant: ['overview', 'stock', 'reports'],
+    owner: ['overview', 'stock', 'items', 'reports', 'log', 'settings'],
+    accountant: ['overview', 'stock', 'items', 'reports'],
     supervisor: ['log']
   };
-  var TAB_LABEL = { overview: 'نظرة عامة', stock: 'المخزون', reports: 'التقارير', log: 'تسجيل', settings: 'الإعدادات' };
-  var TAB_ICON = { overview: 'overview', stock: 'stock', reports: 'reports', log: 'log', settings: 'settings' };
+  var TAB_LABEL = { overview: 'نظرة عامة', stock: 'المخزون', items: 'الأصناف', reports: 'التقارير', log: 'تسجيل', settings: 'الإعدادات' };
+  var TAB_ICON = { overview: 'overview', stock: 'stock', items: 'items', reports: 'reports', log: 'log', settings: 'settings' };
 
   /* ---------------- toast ---------------- */
   var toastTimer = null;
@@ -747,12 +748,91 @@
       h('p', { class: 'footer-note', text: 'بوت المخزن · نسخة ' + (CFG.version || '1.0.0') }));
   }
 
+
+  /* ---------------- تعديل وإضافة أصناف ---------------- */
+  var itemsEdit = null;
+
+  function itemsRow(it, renames) {
+    var alias = (renames || []).filter(function (r) { return r.to === it.name; })[0];
+    if (itemsEdit === it.name) {
+      var inp = h('input', { type: 'text', value: it.name, maxlength: '60', 'aria-label': 'اسم الصنف' });
+      inp.style.margin = '0';
+      function save() {
+        var nv = inp.value.trim();
+        if (!nv) { toast('اكتب اسم الصنف', 'err'); return; }
+        if (nv === it.name) { itemsEdit = null; go('items'); return; }
+        rpc('wh_item_rename', { p_token: state.token, p_old: it.name, p_new: nv }).then(function (res) {
+          if (res && res.error === 'exists') { toast('فيه صنف تاني بنفس الاسم ده', 'err'); return; }
+          if (res && res.error === 'not_found') { toast('الصنف مش موجود — بنحدّث الصفحة', 'err'); itemsEdit = null; go('items'); return; }
+          if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٦٠ حرف', 'err'); return; }
+          itemsEdit = null;
+          toast('اتغيّر الاسم لـ ' + nv, 'ok');
+          go('items');
+        }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر أعدّل — جرب تاني', 'err'); });
+      }
+      return h('div', { class: 'row' },
+        inp,
+        h('button', { class: 'btn gold small', text: 'احفظ', onclick: save }),
+        h('button', { class: 'btn ghost small', text: 'إلغاء', onclick: function () { itemsEdit = null; go('items'); } }));
+    }
+    return h('div', { class: 'row' },
+      h('div', { class: 'name', style: 'flex:1' },
+        h('div', { text: it.name }),
+        alias ? h('div', { class: 'muted', style: 'font-size:11px', text: 'الشيت لسه بيقول: ' + alias.from }) : null),
+      h('div', { class: 'num', style: 'min-width:96px', text: 'باقي ' + money(it.remaining) + ' من ' + money(it.opening) }),
+      h('button', { class: 'btn ghost small', text: 'تعديل', onclick: function () { itemsEdit = it.name; go('items'); } }));
+  }
+
+  function screenItems(d) {
+    var items = (d && d.items) || [];
+    var renames = (d && d.renames) || [];
+    var nameIn = h('input', { type: 'text', placeholder: 'مثال: برميل ٢٠ لتر', maxlength: '60' });
+    var openIn = h('input', { type: 'text', placeholder: 'اختياري', inputmode: 'numeric', dir: 'ltr' });
+    var addBtn = h('button', { class: 'btn gold', text: 'أضف الصنف' });
+
+    addBtn.addEventListener('click', function () {
+      var nm = nameIn.value.trim();
+      var op = openIn.value.trim();
+      if (!nm) { toast('اكتب اسم الصنف', 'err'); return; }
+      if (op && !/^\d{1,7}(\.\d{1,2})?$/.test(op)) { toast('الرصيد لازم يكون رقم', 'err'); return; }
+      addBtn.disabled = true;
+      rpc('wh_item_add', { p_token: state.token, p_name: nm, p_opening: op }).then(function (res) {
+        addBtn.disabled = false;
+        if (res && res.error === 'exists') { toast('الاسم ده موجود بالفعل', 'err'); return; }
+        if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٦٠ حرف', 'err'); return; }
+        if (res && res.error === 'bad_opening') { toast('الرصيد لازم يكون رقم', 'err'); return; }
+        toast('اتضاف الصنف: ' + nm, 'ok');
+        go('items');
+      }).catch(function (err) {
+        addBtn.disabled = false;
+        if (!handleAuthError(err)) toast('مش قادر أضيف — جرب تاني', 'err');
+      });
+    });
+
+    return h('div', null,
+      pageHead('تعديل وإضافة أصناف', 'غيّر أسماء الأصناف أو ضيف أصناف جديدة'),
+      h('div', { class: 'card' },
+        h('div', { class: 'card-head' }, h('h3', { text: 'إضافة صنف' })),
+        h('label', { text: 'اسم الصنف' }),
+        nameIn,
+        h('label', { text: 'الرصيد الافتتاحي (برميل)' }),
+        openIn,
+        addBtn),
+      h('div', { class: 'card' },
+        h('div', { class: 'card-head' }, h('h3', { text: 'الأصناف' }), h('span', { class: 'muted', text: items.length + ' صنف' })),
+        items.length
+          ? h('div', { class: 'rows' }, items.map(function (it) { return itemsRow(it, renames); }))
+          : h('div', { class: 'empty', text: 'مفيش أصناف' })),
+      h('p', { class: 'footer-note', text: 'لو غيّرت اسم صنف، الشيت ممكن يفضل يبعت الاسم القديم — الموقع بيفهمه ويوصّله للصنف الجديد.' }));
+  }
+
   /* ---------------- navigation ---------------- */
   var LOADERS = {
     reports: function () { return rpc('wh_report', { p_token: state.token }); },
     stock: function () { return rpc('wh_stock_view', { p_token: state.token }); },
     overview: function () { return rpc('wh_overview', { p_token: state.token }); },
     log: function () { return rpc('wh_log_screen', { p_token: state.token }); },
+    items: function () { return rpc('wh_items_admin', { p_token: state.token }); },
     settings: function () {
       return Promise.all([
         rpc('wh_settings', { p_token: state.token }),
@@ -772,6 +852,7 @@
       }, icon(TAB_ICON[t]), h('span', { text: TAB_LABEL[t] }));
       nav.appendChild(btn);
     });
+    nav.className = 'tabs' + (tabs.length > 5 ? ' compact' : '');
     nav.hidden = tabs.length <= 1;
   }
 
@@ -788,6 +869,7 @@
       else if (tab === 'stock') view.appendChild(screenStock(data));
       else if (tab === 'overview') view.appendChild(screenOverview(data));
       else if (tab === 'log') view.appendChild(screenLog(data));
+      else if (tab === 'items') view.appendChild(screenItems(data));
       else if (tab === 'settings') view.appendChild(screenSettings(data.settings, data.users));
     }).catch(function (err) {
       view.textContent = '';
