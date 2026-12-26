@@ -139,7 +139,9 @@
   function syncText(cfg) {
     var v = cfg && cfg.last_sync;
     if (!v) return 'لسه مفيش مزامنة';
-    var d = new Date(String(v).replace(' ', 'T'));
+    var m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    if (!m) return 'آخر مزامنة: ' + v;
+    var d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]));
     if (isNaN(d.getTime())) return 'آخر مزامنة: ' + v;
     return 'آخر مزامنة ' + d.toLocaleString('ar-EG-u-nu-latn',
       { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
