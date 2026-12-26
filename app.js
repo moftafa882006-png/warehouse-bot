@@ -113,7 +113,8 @@
     var who = document.getElementById('who');
     var nm = (state.me && state.me.name) || '';
     var rl = ROLE_AR[state.me && state.me.role] || '';
-    who.textContent = nm === rl ? nm : nm + ' · ' + rl;
+    var un = (state.me && state.me.username) ? '@' + state.me.username + ' · ' : '';
+    who.textContent = un + (nm === rl ? nm : nm + ' · ' + rl);
   }
   function logout() {
     var t = state.token;
@@ -592,6 +593,15 @@
     return res.item ? base + ' (' + res.item + ')' : base;
   }
 
+  var SET_ERR = {
+    bad_username: 'اليوزر لازم ٣ حروف على الأقل: حروف إنجليزي صغيرة وأرقام و _ بس',
+    bad_name: 'الاسم مطلوب',
+    bad_role: 'الصلاحية غلط',
+    weak_code: 'الكود لازم ٦-٨ أرقام',
+    exists: 'اليوزر ده موجود بالفعل',
+    not_found: 'المستخدم مش موجود',
+    cannot_disable_self: 'مش تقدر توقف حسابك'
+  };
   function screenSettings(d, users) {
     var cfg = d.config || {};
     var daily = cfg.daily_report || { enabled: true, time: '09:00' };
@@ -614,7 +624,7 @@
     }
 
     var addForm = (function () {
-      var phone = h('input', { type: 'tel', dir: 'ltr', placeholder: '01xxxxxxxxx', maxlength: '20' });
+      var uname = h('input', { type: 'text', dir: 'ltr', placeholder: 'username', maxlength: '30', autocapitalize: 'none', spellcheck: 'false' });
       var name = h('input', { type: 'text', placeholder: 'الاسم', maxlength: '60' });
       var role = h('select', null,
         h('option', { value: 'accountant', text: 'محاسب — تقارير بس' }),
@@ -622,22 +632,19 @@
         h('option', { value: 'owner', text: 'صاحب الورشة — صلاحية كاملة' }));
       var code = h('input', { type: 'password', inputmode: 'numeric', dir: 'ltr', placeholder: '٦ أرقام', maxlength: '8' });
       var msg = h('p', { class: 'msg' });
-      var btn = h('button', { class: 'btn gold', type: 'submit', text: 'إضافة الرقم' });
+      var btn = h('button', { class: 'btn gold', type: 'submit', text: 'إضافة المستخدم' });
       var form = h('form', {
         onsubmit: function (e) {
           e.preventDefault();
           msg.textContent = '';
           btn.disabled = true;
           rpc('wh_user_add', {
-            p_token: state.token, p_phone: phone.value, p_name: name.value,
+            p_token: state.token, p_username: uname.value.trim().toLowerCase(), p_name: name.value,
             p_role: role.value, p_code: code.value
           }).then(function (res) {
             btn.disabled = false;
             if (res && res.error) {
-              msg.textContent = ({
-                bad_phone: 'رقم الموبايل غلط', bad_name: 'الاسم مطلوب', bad_role: 'الدور غلط',
-                weak_code: 'الكود لازم ٦ أرقام على الأقل', exists: 'الرقم ده موجود بالفعل'
-              })[res.error] || 'حصل خطأ';
+              msg.textContent = SET_ERR[res.error] || 'حصل خطأ';
               return;
             }
             toast('تمت الإضافة', 'ok');
@@ -648,7 +655,7 @@
           });
         }
       },
-        h('label', { text: 'رقم الموبايل' }), phone,
+        h('label', { text: 'اليوزر (حروف إنجليزي صغيرة وأرقام و _)' }), uname,
         h('label', { text: 'الاسم' }), name,
         h('label', { text: 'الصلاحية' }), role,
         h('label', { text: 'كود الدخول (٦-٨ أرقام)' }), code,
@@ -684,17 +691,44 @@
     return h('div', null,
       pageHead('الإعدادات', 'مين يقدر يستخدم البوت، والتقارير بتوصل إمتى'),
       h('div', { class: 'card' },
-        h('div', { class: 'card-head' }, h('h3', { text: 'المسموح لهم' }), h('span', { class: 'muted', text: (users || []).length + ' أرقام' })),
+        h('div', { class: 'card-head' }, h('h3', { text: 'المسموح لهم' }), h('span', { class: 'muted', text: (users || []).length + ' مستخدمين' })),
         h('div', null, (users || []).map(function (u) {
           var initial = (u.name || '?').trim().charAt(0);
-          return h('div', { class: 'user-row' },
+          var row = h('div', { class: 'user-row' },
             h('div', { class: 'avatar', text: initial }),
-            h('div', { class: 'info' }, h('b', { text: u.name }), h('span', { text: u.phone })),
+            h('div', { class: 'info' }, h('b', { text: u.name }), h('span', { text: '@' + u.username })),
             h('span', { class: 'badge ' + (u.role === 'owner' ? 'gold' : ''), text: ROLE_AR[u.role] || u.role }),
             u.active ? null : h('span', { class: 'badge red', text: 'موقوف' }));
+          var actions = h('div', { style: 'display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap' },
+            h('button', { class: 'badge', type: 'button', text: 'يوزر جديد', onclick: function () {
+              var v = window.prompt('اليوزر الجديد لـ ' + u.name, u.username);
+              if (!v) return;
+              rpc('wh_user_rename', { p_token: state.token, p_username: u.username, p_new_username: v.trim().toLowerCase() })
+                .then(function (res) {
+                  if (res && res.error) { toast(SET_ERR[res.error] || 'مش قادر', 'err'); return; }
+                  toast('اتغير اليوزر لـ @' + res.username, 'ok'); go('settings', true);
+                }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر', 'err'); });
+            } }),
+            h('button', { class: 'badge', type: 'button', text: 'كود جديد', onclick: function () {
+              var v = window.prompt('كود جديد لـ ' + u.name + ' (٦-٨ أرقام)', '');
+              if (!v) return;
+              rpc('wh_user_code', { p_token: state.token, p_username: u.username, p_code: v.trim() })
+                .then(function (res) {
+                  if (res && res.error) { toast(SET_ERR[res.error] || 'مش قادر', 'err'); return; }
+                  toast('اتغير الكود — الجلسات القديمة اتقفلت', 'ok');
+                }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر', 'err'); });
+            } }),
+            h('button', { class: 'badge' + (u.active ? '' : ' green'), type: 'button', text: u.active ? 'إيقاف' : 'تشغيل', onclick: function () {
+              rpc('wh_user_update', { p_token: state.token, p_username: u.username, p_active: !u.active, p_role: null, p_name: null })
+                .then(function (res) {
+                  if (res && res.error) { toast(SET_ERR[res.error] || 'مش قادر', 'err'); return; }
+                  toast(u.active ? 'اتوقف' : 'اتشغّل', 'ok'); go('settings', true);
+                }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر', 'err'); });
+            } }));
+          return h('div', null, row, actions);
         }))),
       h('div', { class: 'card' },
-        h('div', { class: 'card-head' }, h('h3', { text: 'إضافة رقم' })),
+        h('div', { class: 'card-head' }, h('h3', { text: 'إضافة مستخدم' })),
         addForm),
       h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', { text: 'التقارير' })),
@@ -775,18 +809,18 @@
     e.preventDefault();
     var btn = document.getElementById('login-btn');
     var msg = document.getElementById('login-msg');
-    var phone = document.getElementById('phone').value.trim();
+    var uname = document.getElementById('uname').value.trim().toLowerCase();
     var code = document.getElementById('code').value.trim();
     msg.textContent = '';
-    if (!phone || !code) { msg.textContent = 'اكتب الرقم والكود'; return; }
+    if (!uname || !code) { msg.textContent = 'اكتب اليوزر والكود'; return; }
     btn.disabled = true;
-    rpc('wh_login', { p_phone: phone, p_code: code }).then(function (res) {
+    rpc('wh_login', { p_username: uname, p_code: code }).then(function (res) {
       btn.disabled = false;
       if (res && res.token) { startSession(res.token, res); return; }
       if (res && res.error === 'too_many_attempts') {
         msg.textContent = 'محاولات كتير — استنى ربع ساعة وجرب تاني';
       } else {
-        msg.textContent = 'الرقم أو الكود غلط';
+        msg.textContent = 'اليوزر أو الكود غلط';
       }
     }).catch(function () {
       btn.disabled = false;
