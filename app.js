@@ -76,6 +76,24 @@
   /* ---------------- format ---------------- */
   var nf = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
   function money(n) { return nf.format(Math.round(Number(n) || 0)); }
+  var nf2 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
+  function money2(n) { return nf2.format(Number(n) || 0); }
+  /* البرميل = ١٥٠ كجم — والبرنيكة تقديرية ٢٢–٢٥ كجم */
+  var KG_PER_BARREL = 150;
+  var BASKET_MIN_KG = 22;
+  var BASKET_MAX_KG = 25;
+  function kg(barrels) { return (Number(barrels) || 0) * KG_PER_BARREL; }
+  function kgText(barrels) { return money(kg(barrels)) + ' كجم'; }
+  function basketsText(barrels) {
+    var k = kg(barrels);
+    if (!k) return '0 برنيكة';
+    var lo = Math.round((k / BASKET_MAX_KG) * 10) / 10;
+    var hi = Math.round((k / BASKET_MIN_KG) * 10) / 10;
+    return (lo === hi ? money2(lo) : money2(lo) + '–' + money2(hi)) + ' برنيكة (تقديري)';
+  }
+  function perKg(price) { return (Number(price) || 0) / KG_PER_BARREL; }
+  function perKgText(price) { return money2(perKg(price)) + ' ج/كجم'; }
+  var WEIGHT_NOTE = 'البرميل = ١٥٠ كجم · البرنيكة ≈ ٢٢–٢٥ كجم (تقديري)';
   function dayLabel(iso) {
     return new Date(iso).toLocaleDateString('ar-EG-u-nu-latn',
       { weekday: 'long', day: 'numeric', month: 'long' });
@@ -236,6 +254,7 @@
       pageHead('المخزون', 'الرصيد الحالي وقيمة المخزون'),
       h('div', { class: 'stats' },
         statCard('إجمالي البراميل الباقية', money(d.total_remaining)),
+        statCard('وزن المخزون', money(kg(d.total_remaining)) + ' كجم'),
         Number(d.priced_items || 0) > 0
           ? statCard('قيمة المخزون', money(d.total_value) + ' ج')
           : statCard('قيمة المخزون', 'السعر مش متسجل')),
@@ -252,12 +271,16 @@
         h('div', { class: 'card-head' }, h('h3', { text: 'الأصناف' }), h('span', { class: 'muted', text: items.length + ' صنف' })),
         h('div', { class: 'rows' }, items.map(function (i) {
           var low = Number(i.remaining) <= 1;
-          return h('div', { class: 'row' },
-            h('div', { class: 'name', text: i.item }),
-            h('div', { class: 'track' },
-              h('div', { class: 'fill' + (low ? ' low' : ''), style: 'width:' + Math.max(3, Math.min(100, (Number(i.remaining) / max) * 100)).toFixed(1) + '%' })),
-            h('div', { class: 'num', text: money(i.remaining) + ' / ' + money(i.opening) }));
-        }))),
+          var sub = kgText(i.remaining) + ' · ' + basketsText(i.remaining) + (Number(i.price) > 0 ? ' · ' + perKgText(i.price) : '');
+          return h('div', null,
+            h('div', { class: 'row' },
+              h('div', { class: 'name', text: i.item }),
+              h('div', { class: 'track' },
+                h('div', { class: 'fill' + (low ? ' low' : ''), style: 'width:' + Math.max(3, Math.min(100, (Number(i.remaining) / max) * 100)).toFixed(1) + '%' })),
+              h('div', { class: 'num', text: money(i.remaining) + ' / ' + money(i.opening) })),
+            h('div', { class: 'muted', style: 'font-size:11px;margin:2px 0 6px', text: sub }));
+        })),
+        h('p', { class: 'muted', style: 'font-size:11px;margin-top:8px', text: WEIGHT_NOTE })),
       items.some(function (i) { return Number(i.remaining) <= 1; })
         ? h('div', { class: 'card', style: 'border-color:#4a2321' },
             h('div', { class: 'row' },
@@ -684,10 +707,13 @@
         value: String(Number(it.price || 0)), 'aria-label': 'سعر ' + it.name,
         style: 'margin:0;padding:8px;width:104px;text-align:center' });
       priceInputs[it.name] = inp;
+      var perKgSpan = h('span', { class: 'muted', style: 'font-size:11px;min-width:78px;text-align:center', text: perKgText(it.price) });
+      inp.addEventListener('input', function () { perKgSpan.textContent = perKgText(inp.value); });
       var row = h('div', { class: 'row', style: 'padding:3px 0' },
         h('div', { class: 'name', style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: it.name }),
         inp,
-        h('span', { class: 'muted', text: 'ج' }));
+        h('span', { class: 'muted', text: 'ج' }),
+        perKgSpan);
       row.setAttribute('data-name', it.name);
       row.setAttribute('data-key', arNorm(it.name));
       priceRows.push(row);
@@ -730,6 +756,7 @@
 
     var pricesCard = h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', { text: 'الأسعار' }), h('span', { class: 'muted', text: 'سعر البرميل · كل الأصناف' })),
+      h('p', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'السعر للبرميل — تكلفة الكيلو = السعر ÷ 150 · ' + WEIGHT_NOTE }),
       (priceItems.every(function (it) { return !Number(it.price); })
         ? h('p', { class: 'muted', style: 'margin-bottom:10px;color:var(--gold)', text: 'كل الأسعار لسه صفر — سجّل سعر البرميل عشان نحسب قيمة المخزون وتكلفة الخامات.' })
         : null),
