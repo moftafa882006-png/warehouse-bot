@@ -91,6 +91,13 @@
     var hi = Math.round((k / BASKET_MIN_KG) * 10) / 10;
     return (lo === hi ? money2(lo) : money2(lo) + '–' + money2(hi)) + ' برنيكة (تقديري)';
   }
+  function basketsShort(barrels) {
+    var k = kg(barrels);
+    if (!k) return '0';
+    var lo = Math.round((k / BASKET_MAX_KG) * 10) / 10;
+    var hi = Math.round((k / BASKET_MIN_KG) * 10) / 10;
+    return lo === hi ? money2(lo) : money2(lo) + '–' + money2(hi);
+  }
   function perKg(price) { return (Number(price) || 0) / KG_PER_BARREL; }
   function perKgText(price) { return money2(perKg(price)) + ' ج/كجم'; }
   var WEIGHT_NOTE = 'البرميل = ١٥٠ كجم · البرنيكة ≈ ٢٢–٢٥ كجم (تقديري)';
@@ -255,6 +262,7 @@
       h('div', { class: 'stats' },
         statCard('إجمالي البراميل الباقية', money(d.total_remaining)),
         statCard('وزن المخزون', money(kg(d.total_remaining)) + ' كجم'),
+        statCard('برنيكة (تقديري ٢٢–٢٥ كجم)', basketsShort(d.total_remaining)),
         Number(d.priced_items || 0) > 0
           ? statCard('قيمة المخزون', money(d.total_value) + ' ج')
           : statCard('قيمة المخزون', 'السعر مش متسجل')),
