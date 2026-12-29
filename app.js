@@ -665,29 +665,79 @@
     })();
 
     var priceInputs = {};
+    var priceOriginal = {};
+    var priceRows = [];
+    var priceItems = d.items || [];
+    priceItems.forEach(function (it) { priceOriginal[it.name] = String(Number(it.price || 0)); });
+
+    function arNorm(v) {
+      return String(v || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+        .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+        .replace(/\u0649/g, '\u064A')
+        .replace(/\u0629/g, '\u0647')
+        .toLowerCase().trim();
+    }
+
+    var priceListBox = h('div', { style: 'max-height:360px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-top:6px;padding-bottom:6px' });
+    priceItems.forEach(function (it) {
+      var inp = h('input', { type: 'number', min: '0', step: '1', inputmode: 'numeric',
+        value: String(Number(it.price || 0)), 'aria-label': 'سعر ' + it.name,
+        style: 'margin:0;padding:8px;width:104px;text-align:center' });
+      priceInputs[it.name] = inp;
+      var row = h('div', { class: 'row', style: 'padding:3px 0' },
+        h('div', { class: 'name', style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: it.name }),
+        inp,
+        h('span', { class: 'muted', text: 'ج' }));
+      row.setAttribute('data-name', it.name);
+      row.setAttribute('data-key', arNorm(it.name));
+      priceRows.push(row);
+      priceListBox.appendChild(row);
+    });
+    var priceEmpty = h('p', { class: 'muted', text: 'مفيش صنف بالاسم ده', style: 'display:none;margin:8px 0 0;text-align:center' });
+    var priceCount = h('span', { class: 'muted', text: priceItems.length + ' صنف' });
+    var priceSearch = h('input', { type: 'search', placeholder: 'دوّر على صنف…', 'aria-label': 'بحث في الأصناف', autocomplete: 'off', style: 'margin:0 0 10px' });
+    function priceFilter() {
+      var q = arNorm(priceSearch.value);
+      var shown = 0;
+      priceRows.forEach(function (r) {
+        var hit = !q || r.getAttribute('data-key').indexOf(q) >= 0;
+        r.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      priceEmpty.style.display = shown ? 'none' : '';
+      priceCount.textContent = q ? (shown + ' من ' + priceItems.length + ' صنف') : (priceItems.length + ' صنف');
+    }
+    priceSearch.addEventListener('input', priceFilter);
+
+    var priceSaveBtn = h('button', { class: 'btn ghost', style: 'margin-top:12px', text: 'حفظ الأسعار' });
+    priceSaveBtn.addEventListener('click', function () {
+      var changed = Object.keys(priceInputs).filter(function (n) {
+        return String(Number(priceInputs[n].value || 0)) !== priceOriginal[n];
+      });
+      if (!changed.length) { toast('مفيش تغيير في الأسعار', 'ok'); return; }
+      priceSaveBtn.disabled = true;
+      Promise.all(changed.map(function (n) {
+        return rpc('wh_price_set', { p_token: state.token, p_name: n, p_price: String(Number(priceInputs[n].value || 0)) });
+      })).then(function () {
+        changed.forEach(function (n) { priceOriginal[n] = String(Number(priceInputs[n].value || 0)); });
+        priceSaveBtn.disabled = false;
+        toast('اتحفظ ' + changed.length + ' سعر', 'ok');
+      }).catch(function (err) {
+        priceSaveBtn.disabled = false;
+        if (!handleAuthError(err)) toast('مش قادر أحفظ', 'err');
+      });
+    });
+
     var pricesCard = h('div', { class: 'card' },
-      h('div', { class: 'card-head' }, h('h3', { text: 'الأسعار' }), h('span', { class: 'muted', text: 'سعر البرميل · أول ٦ أصناف' })),
-      (d.items || []).every(function (it) { return !Number(it.price); })
+      h('div', { class: 'card-head' }, h('h3', { text: 'الأسعار' }), h('span', { class: 'muted', text: 'سعر البرميل · كل الأصناف' })),
+      (priceItems.every(function (it) { return !Number(it.price); })
         ? h('p', { class: 'muted', style: 'margin-bottom:10px;color:var(--gold)', text: 'كل الأسعار لسه صفر — سجّل سعر البرميل عشان نحسب قيمة المخزون وتكلفة الخامات.' })
-        : null,
-      h('div', { class: 'rows' }, (d.items || []).slice(0, 6).map(function (it) {
-        var inp = h('input', { type: 'number', min: '0', step: '1', value: String(it.price || 0), style: 'margin:0;padding:8px;width:96px' });
-        priceInputs[it.name] = inp;
-        return h('div', { class: 'row' },
-          h('div', { class: 'name', text: it.name }),
-          inp,
-          h('span', { class: 'muted', text: 'ج' }));
-      })),
-      h('button', {
-        class: 'btn ghost', style: 'margin-top:12px', text: 'حفظ الأسعار',
-        onclick: function () {
-          var names = Object.keys(priceInputs);
-          Promise.all(names.map(function (n) {
-            return rpc('wh_price_set', { p_token: state.token, p_name: n, p_price: String(Number(priceInputs[n].value || 0)) });
-          })).then(function () { toast('تم حفظ الأسعار', 'ok'); })
-            .catch(function (err) { if (!handleAuthError(err)) toast('مش قادر أحفظ', 'err'); });
-        }
-      }));
+        : null),
+      h('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px' }, priceCount),
+      priceSearch,
+      priceListBox,
+      priceEmpty,
+      priceSaveBtn);
 
     return h('div', null,
       pageHead('الإعدادات', 'مين يقدر يستخدم البوت، والتقارير بتوصل إمتى'),
