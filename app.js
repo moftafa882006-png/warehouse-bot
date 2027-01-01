@@ -285,14 +285,24 @@
 
   function safe(fn) { return fn().catch(function () { return null; }); }
 
+  function mixTxt(kg) {
+    var g = Number(kg) * 1000;
+    if (g < 1000) return money2(Math.round(g * 10) / 10) + ' جم';
+    return money2(kg) + ' كجم';
+  }
+
   function mixEditor(items, initial) {
     var val = {};
     (initial || []).forEach(function (m) { val[m.item] = Number(m.kg); });
     var box = h('div', null);
     var sel = h('select', { 'aria-label': 'صنف' });
     (items || []).forEach(function (n) { sel.appendChild(h('option', { value: n, text: n })); });
-    var kgIn = h('input', { type: 'number', inputmode: 'decimal', min: '0.1', step: '0.1', dir: 'ltr', placeholder: 'كجم لكل جردل' });
-    kgIn.style.margin = '0'; kgIn.style.width = '110px';
+    var kgIn = h('input', { type: 'number', inputmode: 'decimal', min: '0', step: '1', dir: 'ltr', placeholder: 'الكمية' });
+    kgIn.style.margin = '0'; kgIn.style.width = '96px';
+    var unitSel = h('select', { 'aria-label': 'الوحدة' },
+      h('option', { value: 'g', text: 'جم' }),
+      h('option', { value: 'kg', text: 'كجم' }));
+    unitSel.style.margin = '0'; unitSel.style.width = '84px';
     var addB = h('button', { class: 'btn ghost small', type: 'button', text: 'أضف' });
     function render() {
       box.textContent = '';
@@ -302,19 +312,20 @@
         box.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)' },
           h('div', { style: 'min-width:0;line-height:1.35;white-space:normal;overflow-wrap:anywhere', text: k }),
           h('div', { style: 'display:flex;align-items:center;gap:6px' },
-            h('span', { style: 'color:var(--gold-2);font-weight:600;white-space:nowrap', text: money2(val[k]) + ' كجم' }),
+            h('span', { style: 'color:var(--gold-2);font-weight:600;white-space:nowrap', text: mixTxt(val[k]) }),
             h('button', { class: 'btn ghost small', type: 'button', text: 'مسح', onclick: function () { delete val[k]; render(); } }))));
       });
     }
     addB.addEventListener('click', function () {
-      var n = sel.value, kg = Number(kgIn.value);
+      var n = sel.value, v = Number(kgIn.value);
       if (!n) return;
-      if (!kg || kg <= 0) { toast('اكتب كيلو لكل جردل', 'err'); return; }
-      val[n] = kg; kgIn.value = ''; render();
+      if (!v || v <= 0) { toast('اكتب الكمية', 'err'); return; }
+      var kg = unitSel.value === 'g' ? Math.round(v) / 1000 : v;
+      val[n] = Math.round(kg * 1000) / 1000; kgIn.value = ''; render();
     });
     render();
     return { el: h('div', null, box,
-        h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px' }, sel, kgIn, addB)),
+        h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px' }, sel, kgIn, unitSel, addB)),
       value: function () { return val; } };
   }
 
@@ -350,7 +361,7 @@
         text: money2(b.weight_kg) + ' كجم · ' + money2(b.price_per_kg) + ' ج/كجم' }),
       mix.length
         ? h('div', { class: 'muted', style: 'font-size:11px;margin:0 0 8px;line-height:1.7;white-space:normal;overflow-wrap:anywhere',
-            text: 'التشكيلة: ' + mix.map(function (m) { return m.item + ' ' + money2(m.kg) + ' كجم'; }).join(' · ') })
+            text: 'التشكيلة: ' + mix.map(function (m) { return m.item + ' ' + mixTxt(m.kg); }).join(' · ') })
         : h('div', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'مفيش تشكيلة متسجلة' }),
       h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
         h('button', { class: 'btn ghost small', text: 'تعديل', onclick: function () { bucketEdit = b.id; go('overview'); } }),
@@ -396,7 +407,7 @@
       h('label', { text: 'اسم النوع' }), nameIn,
       h('label', { text: 'الوزن بالكيلو' }), wIn,
       h('label', { text: 'سعر الكيلو' }), pIn,
-      h('label', { text: 'التشكيلة — كيلو من كل صنف لكل جردل' }), ed.el,
+      h('label', { text: 'التشكيلة — كمية من كل صنف لكل جردل (جم أو كجم)' }), ed.el,
       addBtn);
   }
 
