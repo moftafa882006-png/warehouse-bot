@@ -78,29 +78,12 @@
   function money(n) { return nf.format(Math.round(Number(n) || 0)); }
   var nf2 = new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 });
   function money2(n) { return nf2.format(Number(n) || 0); }
-  /* البرميل = ١٥٠ كجم — والبرنيكة تقديرية ٢٢–٢٥ كجم */
-  var KG_PER_BARREL = 150;
-  var BASKET_MIN_KG = 22;
-  var BASKET_MAX_KG = 25;
-  function kg(barrels) { return (Number(barrels) || 0) * KG_PER_BARREL; }
-  function kgText(barrels) { return money(kg(barrels)) + ' كجم'; }
-  function basketsText(barrels) {
-    var k = kg(barrels);
-    if (!k) return '0 برنيكة';
-    var lo = Math.round((k / BASKET_MAX_KG) * 10) / 10;
-    var hi = Math.round((k / BASKET_MIN_KG) * 10) / 10;
-    return (lo === hi ? money2(lo) : money2(lo) + '–' + money2(hi)) + ' برنيكة (تقديري)';
-  }
-  function basketsShort(barrels) {
-    var k = kg(barrels);
-    if (!k) return '0';
-    var lo = Math.round((k / BASKET_MAX_KG) * 10) / 10;
-    var hi = Math.round((k / BASKET_MIN_KG) * 10) / 10;
-    return lo === hi ? money2(lo) : money2(lo) + '–' + money2(hi);
-  }
-  function perKg(price) { return (Number(price) || 0) / KG_PER_BARREL; }
-  function perKgText(price) { return money2(perKg(price)) + ' ج/كجم'; }
-  var WEIGHT_NOTE = 'البرميل = ١٥٠ كجم · البرنيكة ≈ ٢٢–٢٥ كجم (تقديري)';
+  /* الوزن بقى على حسب نوع البرميل بتاع كل صنف */
+  function kgTxt(n) { return money(n) + ' كجم'; }
+  function perKgTxt(p) { return money2(p) + ' ج/كجم'; }
+  function typeName(it) { return (it && it.type_name) ? it.type_name : '—'; }
+  function itemKg(it) { return Number(it && it.weight_kg) || 0; }
+  function itemValue(it) { return Number(it && it.value) || 0; }
   function dayLabel(iso) {
     return new Date(iso).toLocaleDateString('ar-EG-u-nu-latn',
       { weekday: 'long', day: 'numeric', month: 'long' });
@@ -258,11 +241,10 @@
     var max = 1;
     items.forEach(function (i) { max = Math.max(max, Number(i.opening) || 0); });
     return h('div', null,
-      pageHead('المخزون', 'الرصيد الحالي وقيمة المخزون'),
+      pageHead('المخزون', 'الرصيد الحالي ووزنه وقيمته'),
       h('div', { class: 'stats' },
         statCard('إجمالي البراميل الباقية', money(d.total_remaining)),
-        statCard('وزن المخزون', money(kg(d.total_remaining)) + ' كجم'),
-        statCard('برنيكة (تقديري ٢٢–٢٥ كجم)', basketsShort(d.total_remaining)),
+        statCard('وزن المخزون', kgTxt(d.total_kg)),
         Number(d.priced_items || 0) > 0
           ? statCard('قيمة المخزون', money(d.total_value) + ' ج')
           : statCard('قيمة المخزون', 'السعر مش متسجل')),
@@ -272,14 +254,15 @@
               h('span', { style: 'color:var(--gold)' }, icon('alert')),
               h('span', { class: 'muted', style: 'margin-inline-start:8px',
                 text: (Number(d.priced_items || 0) === 0
-                  ? 'مفيش أي صنف ليه سعر مسجّل، فمش بنحسب قيمة المخزون. سجّل سعر البرميل لكل صنف من الإعدادات ← الأسعار.'
-                  : 'فيه ' + d.unpriced_items + ' صنف من غير سعر — القيمة فوق محسوبة على ' + d.priced_items + ' صنف بس.') })))
+                  ? 'مفيش أي صنف ليه سعر كيلو مسجّل، فمش بنحسب قيمة المخزون. سجّل سعر الكيلو لكل صنف من الإعدادات ← الأسعار.'
+                  : 'فيه ' + d.unpriced_items + ' صنف من غير سعر كيلو — القيمة فوق محسوبة على ' + d.priced_items + ' صنف بس.') })))
         : null,
       h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', { text: 'الأصناف' }), h('span', { class: 'muted', text: items.length + ' صنف' })),
         h('div', { class: 'rows' }, items.map(function (i) {
           var low = Number(i.remaining) <= 1;
-          var sub = kgText(i.remaining) + ' · ' + basketsText(i.remaining) + (Number(i.price) > 0 ? ' · ' + perKgText(i.price) : '');
+          var sub = kgTxt(itemKg(i)) + ' · ' + typeName(i) +
+            (Number(i.price) > 0 ? ' · ' + perKgTxt(i.price) + ' = ' + money(itemValue(i)) + ' ج' : '');
           return h('div', null,
             h('div', { class: 'row' },
               h('div', { class: 'name', text: i.item }),
@@ -288,7 +271,7 @@
               h('div', { class: 'num', text: money(i.remaining) + ' / ' + money(i.opening) })),
             h('div', { class: 'muted', style: 'font-size:11px;margin:2px 0 6px', text: sub }));
         })),
-        h('p', { class: 'muted', style: 'font-size:11px;margin-top:8px', text: WEIGHT_NOTE })),
+        h('p', { class: 'muted', style: 'font-size:11px;margin-top:8px', text: 'وزن كل صنف = عدد البراميل × وزن نوع البرميل بتاعه (من الإعدادات ← أنواع البراميل).' })),
       items.some(function (i) { return Number(i.remaining) <= 1; })
         ? h('div', { class: 'card', style: 'border-color:#4a2321' },
             h('div', { class: 'row' },
@@ -296,6 +279,7 @@
               h('span', { class: 'muted', style: 'margin-inline-start:8px', text: 'فيه أصناف خلصت أو قربت — اطلب براميل قبل بكرة.' })))
         : null);
   }
+
 
   function screenOverview(d) {
     var t = d.today;
@@ -635,6 +619,7 @@
     cannot_disable_self: 'مش تقدر توقف حسابك'
   };
   function screenSettings(d, users) {
+    var typesList = d.types || [];
     var cfg = d.config || {};
     var daily = cfg.daily_report || { enabled: true, time: '09:00' };
     var weekly = cfg.weekly_report || { enabled: true, time: '09:00' };
@@ -712,16 +697,22 @@
     var priceListBox = h('div', { style: 'max-height:360px;overflow-y:auto;overscroll-behavior:contain;padding-inline-end:4px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-top:6px;padding-bottom:6px' });
     priceItems.forEach(function (it) {
       var inp = h('input', { type: 'number', min: '0', step: '1', inputmode: 'numeric',
-        value: String(Number(it.price || 0)), 'aria-label': 'سعر ' + it.name,
+        value: String(Number(it.price || 0)), 'aria-label': 'سعر كيلو ' + it.name,
         style: 'margin:0;padding:8px;width:104px;text-align:center' });
       priceInputs[it.name] = inp;
-      var perKgSpan = h('span', { class: 'muted', style: 'font-size:11px;min-width:78px;text-align:center', text: perKgText(it.price) });
-      inp.addEventListener('input', function () { perKgSpan.textContent = perKgText(inp.value); });
+      var valSpan = h('span', { class: 'muted', style: 'font-size:11px;min-width:92px;text-align:center',
+        text: (Number(it.weight_kg) > 0 && Number(it.price) > 0) ? money(it.value) + ' ج' : '—' });
+      inp.addEventListener('input', function () {
+        var v = (Number(inp.value) || 0) * (Number(it.weight_kg) || 0);
+        valSpan.textContent = v > 0 ? money(v) + ' ج' : '—';
+      });
       var row = h('div', { class: 'row', style: 'padding:3px 0' },
-        h('div', { class: 'name', style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: it.name }),
+        h('div', { class: 'name', style: 'flex:1;min-width:0' },
+          h('div', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: it.name }),
+          h('div', { class: 'muted', style: 'font-size:10px', text: money(itemKg(it)) + ' كجم · ' + typeName(it) })),
         inp,
-        h('span', { class: 'muted', text: 'ج' }),
-        perKgSpan);
+        h('span', { class: 'muted', text: 'ج/كجم' }),
+        valSpan);
       row.setAttribute('data-name', it.name);
       row.setAttribute('data-key', arNorm(it.name));
       priceRows.push(row);
@@ -762,11 +753,79 @@
       });
     });
 
+    var typeEdit = null;
+    function typeRow(t) {
+      if (typeEdit === t.id) {
+        var tn = h('input', { type: 'text', value: t.name, maxlength: '40', 'aria-label': 'اسم النوع' });
+        tn.style.margin = '0';
+        var tw = h('input', { type: 'number', value: String(t.weight_kg), min: '0.5', step: '0.5', dir: 'ltr', 'aria-label': 'الوزن بالكيلو' });
+        tw.style.margin = '0'; tw.style.width = '96px';
+        function saveType() {
+          var nm = tn.value.trim();
+          var wv = Number(tw.value);
+          if (!nm) { toast('اكتب اسم النوع', 'err'); return; }
+          if (!wv || wv <= 0) { toast('الوزن لازم يكون أكبر من صفر', 'err'); return; }
+          rpc('wh_type_update', { p_token: state.token, p_id: t.id, p_name: nm, p_weight: wv }).then(function (res) {
+            if (res && res.error === 'exists') { toast('فيه نوع تاني بنفس الاسم', 'err'); return; }
+            if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٤٠ حرف', 'err'); return; }
+            if (res && res.error === 'bad_weight') { toast('الوزن مش مظبوط', 'err'); return; }
+            typeEdit = null; toast('اتعدّل النوع', 'ok'); go('settings');
+          }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر', 'err'); });
+        }
+        return h('div', { class: 'row' }, tn, tw,
+          h('button', { class: 'btn gold small', text: 'احفظ', onclick: saveType }),
+          h('button', { class: 'btn ghost small', text: 'إلغاء', onclick: function () { typeEdit = null; go('settings'); } }));
+      }
+      return h('div', { class: 'row' },
+        h('div', { class: 'name', style: 'flex:1' },
+          h('div', { text: t.name }),
+          h('div', { class: 'muted', style: 'font-size:11px', text: money2(t.weight_kg) + ' كجم · ' + (t.items_count || 0) + ' صنف' })),
+        h('button', { class: 'btn ghost small', text: 'تعديل', onclick: function () { typeEdit = t.id; go('settings'); } }),
+        h('button', { class: 'btn ghost small', text: 'مسح', onclick: function () {
+          rpc('wh_type_delete', { p_token: state.token, p_id: t.id }).then(function (res) {
+            if (res && res.error === 'in_use') { toast('النوع ده مستخدم في ' + res.items + ' صنف — غيّر نوعهم الأول', 'err'); return; }
+            if (res && res.error === 'last_type') { toast('لازم يفضل نوع واحد على الأقل', 'err'); return; }
+            toast('اتمسح النوع', 'ok'); go('settings');
+          }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر', 'err'); });
+        } }));
+    }
+
+    var typeNameIn = h('input', { type: 'text', placeholder: 'مثال: برميل ١٢٠ كجم', maxlength: '40' });
+    var typeWeightIn = h('input', { type: 'number', min: '0.5', step: '0.5', placeholder: 'الوزن بالكيلو', dir: 'ltr' });
+    var typeAddBtn = h('button', { class: 'btn gold', text: 'أضف النوع' });
+    typeAddBtn.addEventListener('click', function () {
+      var nm = typeNameIn.value.trim();
+      var wv = Number(typeWeightIn.value);
+      if (!nm) { toast('اكتب اسم النوع', 'err'); return; }
+      if (!wv || wv <= 0) { toast('الوزن لازم يكون أكبر من صفر', 'err'); return; }
+      typeAddBtn.disabled = true;
+      rpc('wh_type_add', { p_token: state.token, p_name: nm, p_weight: wv }).then(function (res) {
+        typeAddBtn.disabled = false;
+        if (res && res.error === 'exists') { toast('النوع ده موجود بالفعل', 'err'); return; }
+        if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٤٠ حرف', 'err'); return; }
+        if (res && res.error === 'bad_weight') { toast('الوزن مش مظبوط', 'err'); return; }
+        toast('اتضاف النوع: ' + nm, 'ok'); go('settings');
+      }).catch(function (err) {
+        typeAddBtn.disabled = false;
+        if (!handleAuthError(err)) toast('مش قادر أضيف', 'err');
+      });
+    });
+
+    var typesCard = h('div', { class: 'card' },
+      h('div', { class: 'card-head' }, h('h3', { text: 'أنواع البراميل' }), h('span', { class: 'muted', text: (typesList || []).length + ' نوع' })),
+      h('p', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'كل نوع ليه وزنه بالكيلو. وزن أي صنف = عدد البراميل × وزن النوع اللي مختاره.' }),
+      (typesList && typesList.length)
+        ? h('div', { class: 'rows' }, typesList.map(function (t) { return typeRow(t); }))
+        : h('div', { class: 'empty', text: 'مفيش أنواع لسه' }),
+      h('label', { text: 'اسم النوع' }), typeNameIn,
+      h('label', { text: 'الوزن بالكيلو' }), typeWeightIn,
+      typeAddBtn);
+
     var pricesCard = h('div', { class: 'card' },
-      h('div', { class: 'card-head' }, h('h3', { text: 'الأسعار' }), h('span', { class: 'muted', text: 'سعر البرميل · كل الأصناف' })),
-      h('p', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'السعر للبرميل — تكلفة الكيلو = السعر ÷ 150 · ' + WEIGHT_NOTE }),
+      h('div', { class: 'card-head' }, h('h3', { text: 'الأسعار' }), h('span', { class: 'muted', text: 'سعر الكيلو · كل الأصناف' })),
+      h('p', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'سعر الكيلو لكل صنف — القيمة = وزن المخزون × سعر الكيلو. الوزن على حسب نوع البرميل.' }),
       (priceItems.every(function (it) { return !Number(it.price); })
-        ? h('p', { class: 'muted', style: 'margin-bottom:10px;color:var(--gold)', text: 'كل الأسعار لسه صفر — سجّل سعر البرميل عشان نحسب قيمة المخزون وتكلفة الخامات.' })
+        ? h('p', { class: 'muted', style: 'margin-bottom:10px;color:var(--gold)', text: 'كل الأسعار لسه صفر — سجّل سعر الكيلو عشان نحسب قيمة المخزون وتكلفة الخامات.' })
         : null),
       h('div', { style: 'display:flex;align-items:center;justify-content:space-between;margin-bottom:6px' }, priceCount),
       priceSearch,
@@ -829,6 +888,7 @@
             h('b', { text: 'مخزن-وحساب-يومي' }),
             h('span', { class: 'muted', text: 'شيت جوجل · ' + (d.items || []).length + ' صنف · ' + syncText(cfg) })),
           h('span', { class: 'badge ' + (cfg.last_sync ? 'green' : 'gold'), text: cfg.last_sync ? 'متزامن' : 'لسه' }))),
+      typesCard,
       pricesCard,
       h('p', { class: 'footer-note', text: 'بوت المخزن · نسخة ' + (CFG.version || '1.0.0') }));
   }
@@ -837,41 +897,73 @@
   /* ---------------- تعديل وإضافة أصناف ---------------- */
   var itemsEdit = null;
 
-  function itemsRow(it, renames) {
-    var alias = (renames || []).filter(function (r) { return r.to === it.name; })[0];
+  function typeSelect(types, selectedId) {
+    var sel = h('select', { 'aria-label': 'نوع البرميل' });
+    (types || []).forEach(function (t) {
+      var o = h('option', { value: String(t.id), text: t.name + ' — ' + money2(t.weight_kg) + ' كجم' });
+      if (Number(t.id) === Number(selectedId)) o.selected = true;
+      sel.appendChild(o);
+    });
+    return sel;
+  }
+
+  function itemsRow(it, types) {
     if (itemsEdit === it.name) {
       var inp = h('input', { type: 'text', value: it.name, maxlength: '60', 'aria-label': 'اسم الصنف' });
       inp.style.margin = '0';
+      var sel = typeSelect(types, it.type_id);
+      var openEdit = h('input', { type: 'number', value: String(Number(it.opening) || 0), min: '0', step: '1', dir: 'ltr', 'aria-label': 'عدد البراميل' });
+      openEdit.style.margin = '0'; openEdit.style.width = '80px';
       function save() {
         var nv = inp.value.trim();
+        var tid = Number(sel.value);
         if (!nv) { toast('اكتب اسم الصنف', 'err'); return; }
-        if (nv === it.name) { itemsEdit = null; go('items'); return; }
-        rpc('wh_item_rename', { p_token: state.token, p_old: it.name, p_new: nv }).then(function (res) {
-          if (res && res.error === 'exists') { toast('فيه صنف تاني بنفس الاسم ده', 'err'); return; }
-          if (res && res.error === 'not_found') { toast('الصنف مش موجود — بنحدّث الصفحة', 'err'); itemsEdit = null; go('items'); return; }
-          if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٦٠ حرف', 'err'); return; }
+        var ren = (nv !== it.name)
+          ? rpc('wh_item_rename', { p_token: state.token, p_old: it.name, p_new: nv })
+          : Promise.resolve({ ok: true });
+        ren.then(function (res) {
+          if (res && res.error === 'exists') { toast('فيه صنف تاني بنفس الاسم ده', 'err'); return null; }
+          if (res && res.error === 'not_found') { toast('الصنف مش موجود — بنحدّث الصفحة', 'err'); itemsEdit = null; go('items'); return null; }
+          if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٦٠ حرف', 'err'); return null; }
+          var chain = Promise.resolve({ ok: true });
+          if (tid && Number(tid) !== Number(it.type_id)) {
+            chain = chain.then(function () {
+              return rpc('wh_item_type_set', { p_token: state.token, p_name: nv, p_type_id: tid });
+            });
+          }
+          var newOpen = Number(openEdit.value);
+          if (!isNaN(newOpen) && newOpen !== Number(it.opening)) {
+            chain = chain.then(function (r3) {
+              if (r3 && r3.error) return r3;
+              return rpc('wh_stock_opening_set', { p_token: state.token, p_name: nv, p_opening: newOpen });
+            });
+          }
+          return chain;
+        }).then(function (r2) {
+          if (r2 === null) return;
+          if (r2 && r2.error) { toast('مش قادر أغيّر نوع البرميل', 'err'); return; }
           itemsEdit = null;
-          toast('اتغيّر الاسم لـ ' + nv, 'ok');
+          toast('اتعدّل الصنف', 'ok');
           go('items');
         }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر أعدّل — جرب تاني', 'err'); });
       }
-      return h('div', { class: 'row' },
-        inp,
+      return h('div', { class: 'row' }, inp, sel, openEdit,
         h('button', { class: 'btn gold small', text: 'احفظ', onclick: save }),
         h('button', { class: 'btn ghost small', text: 'إلغاء', onclick: function () { itemsEdit = null; go('items'); } }));
     }
     return h('div', { class: 'row' },
       h('div', { class: 'name', style: 'flex:1' },
         h('div', { text: it.name }),
-        alias ? h('div', { class: 'muted', style: 'font-size:11px', text: 'الشيت لسه بيقول: ' + alias.from }) : null),
+        h('div', { class: 'muted', style: 'font-size:11px', text: typeName(it) + ' · ' + money2(it.type_weight) + ' كجم للبرميل · وزن الباقي ' + kgTxt(itemKg(it)) })),
       h('div', { class: 'num', style: 'min-width:96px', text: 'باقي ' + money(it.remaining) + ' من ' + money(it.opening) }),
       h('button', { class: 'btn ghost small', text: 'تعديل', onclick: function () { itemsEdit = it.name; go('items'); } }));
   }
 
   function screenItems(d) {
     var items = (d && d.items) || [];
-    var renames = (d && d.renames) || [];
+    var types = (d && d.types) || [];
     var nameIn = h('input', { type: 'text', placeholder: 'مثال: برميل ٢٠ لتر', maxlength: '60' });
+    var typeIn = typeSelect(types, types.length ? types[0].id : null);
     var openIn = h('input', { type: 'text', placeholder: 'اختياري', inputmode: 'numeric', dir: 'ltr' });
     var addBtn = h('button', { class: 'btn gold', text: 'أضف الصنف' });
 
@@ -879,13 +971,13 @@
       var nm = nameIn.value.trim();
       var op = openIn.value.trim();
       if (!nm) { toast('اكتب اسم الصنف', 'err'); return; }
-      if (op && !/^\d{1,7}(\.\d{1,2})?$/.test(op)) { toast('الرصيد لازم يكون رقم', 'err'); return; }
+      if (op && !/^\d{1,7}(\.\d{1,2})?$/.test(op)) { toast('عدد البراميل لازم يكون رقم', 'err'); return; }
       addBtn.disabled = true;
-      rpc('wh_item_add', { p_token: state.token, p_name: nm, p_opening: op }).then(function (res) {
+      rpc('wh_item_add2', { p_token: state.token, p_name: nm, p_opening: op ? Number(op) : 0, p_type_id: Number(typeIn.value) }).then(function (res) {
         addBtn.disabled = false;
         if (res && res.error === 'exists') { toast('الاسم ده موجود بالفعل', 'err'); return; }
         if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٦٠ حرف', 'err'); return; }
-        if (res && res.error === 'bad_opening') { toast('الرصيد لازم يكون رقم', 'err'); return; }
+        if (res && res.error === 'bad_opening') { toast('عدد البراميل مش مظبوط', 'err'); return; }
         toast('اتضاف الصنف: ' + nm, 'ok');
         go('items');
       }).catch(function (err) {
@@ -895,32 +987,34 @@
     });
 
     return h('div', null,
-      pageHead('تعديل وإضافة أصناف', 'غيّر أسماء الأصناف أو ضيف أصناف جديدة'),
+      pageHead('تعديل وإضافة أصناف', 'اسم الصنف ونوع البرميل بتاعه'),
       h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', { text: 'إضافة صنف' })),
         h('label', { text: 'اسم الصنف' }),
         nameIn,
-        h('label', { text: 'الرصيد الافتتاحي (برميل)' }),
+        h('label', { text: 'نوع البرميل' }),
+        typeIn,
+        h('label', { text: 'الرصيد الافتتاحي (عدد براميل)' }),
         openIn,
         addBtn),
       h('div', { class: 'card' },
         h('div', { class: 'card-head' }, h('h3', { text: 'الأصناف' }), h('span', { class: 'muted', text: items.length + ' صنف' })),
         items.length
-          ? h('div', { class: 'rows' }, items.map(function (it) { return itemsRow(it, renames); }))
+          ? h('div', { class: 'rows' }, items.map(function (it) { return itemsRow(it, types); }))
           : h('div', { class: 'empty', text: 'مفيش أصناف' })),
       h('p', { class: 'footer-note', text: 'لو غيّرت اسم صنف، الشيت ممكن يفضل يبعت الاسم القديم — الموقع بيفهمه ويوصّله للصنف الجديد.' }));
   }
 
   /* ---------------- navigation ---------------- */
   var LOADERS = {
-    reports: function () { return rpc('wh_report', { p_token: state.token }); },
-    stock: function () { return rpc('wh_stock_view', { p_token: state.token }); },
+    reports: function () { return rpc('wh_report2', { p_token: state.token }); },
+    stock: function () { return rpc('wh_stock_view2', { p_token: state.token }); },
     overview: function () { return rpc('wh_overview', { p_token: state.token }); },
     log: function () { return rpc('wh_log_screen', { p_token: state.token }); },
-    items: function () { return rpc('wh_items_admin', { p_token: state.token }); },
+    items: function () { return rpc('wh_items_v2', { p_token: state.token }); },
     settings: function () {
       return Promise.all([
-        rpc('wh_settings', { p_token: state.token }),
+        rpc('wh_settings2', { p_token: state.token }),
         rpc('wh_users_list', { p_token: state.token })
       ]).then(function (r) { return { settings: r[0], users: r[1].users || [] }; });
     }
