@@ -231,7 +231,7 @@
         h('div', { class: 'card-head' }, h('h3', { text: 'مخزون قرب يخلص' })),
         (d.low_stock && d.low_stock.length)
           ? h('div', { class: 'rows' }, d.low_stock.slice(0, 5).map(function (s) {
-              return barRow(s.item, s.remaining, s.opening || 5, true, ' برميل');
+              return barRow(s.item, s.kg || 0, Math.max((s.kg || 0) * 2, 1), true, ' كجم');
             }))
           : h('div', { class: 'empty', text: 'كل الأصناف تمام' })));
   }
@@ -310,7 +310,7 @@
           ? h('div', { class: 'rows' }, d.low_stock.map(function (s) {
               return h('div', { class: 'row' },
                 h('div', { class: 'name', text: s.item }),
-                h('div', { class: 'num', style: 'flex:1;text-align:left;color:var(--red)', text: money(s.remaining) + ' برميل بس' }));
+                h('div', { class: 'num', style: 'flex:1;text-align:left;color:var(--red)', text: money(s.kg || 0) + ' كجم بس' }));
             }))
           : h('div', { class: 'empty', text: 'مفيش تنبيهات' })));
   }
@@ -410,7 +410,7 @@
       var inp = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', value: '', placeholder: '0', 'data-item': it.name });
       qty[it.name] = inp;
       return h('div', { class: 'item-field' },
-        h('label', null, h('b', { text: it.name }), h('span', { text: money(it.remaining) + ' متبقي' })),
+        h('label', null, h('b', { text: it.name }), h('span', { text: money(it.remaining) + ' برميل متبقي' })),
         inp);
     });
     var msg = h('p', { class: 'msg' });
@@ -1081,10 +1081,30 @@
   }
 
   /* ---------------- navigation ---------------- */
+  /* يحوّل تنبيهات المخزون من براميل لكيلو */
+  function withKg(d, stock) {
+    d = d || {};
+    var w = {};
+    ((stock && stock.items) || []).forEach(function (i) { w[i.item] = Number(i.type_weight) || 0; });
+    (d.low_stock || []).forEach(function (x) {
+      x.kg = Math.round((Number(x.remaining) || 0) * (w[x.item] || 0) * 100) / 100;
+    });
+    return d;
+  }
   var LOADERS = {
-    reports: function () { return rpc('wh_report2', { p_token: state.token }); },
+    reports: function () {
+      return Promise.all([
+        rpc('wh_report2', { p_token: state.token }),
+        rpc('wh_stock_view2', { p_token: state.token })
+      ]).then(function (r) { return withKg(r[0], r[1]); });
+    },
     stock: function () { return rpc('wh_stock_view2', { p_token: state.token }); },
-    overview: function () { return rpc('wh_overview', { p_token: state.token }); },
+    overview: function () {
+      return Promise.all([
+        rpc('wh_overview', { p_token: state.token }),
+        rpc('wh_stock_view2', { p_token: state.token })
+      ]).then(function (r) { return withKg(r[0], r[1]); });
+    },
     log: function () { return rpc('wh_log_screen', { p_token: state.token }); },
     items: function () { return rpc('wh_items_v2', { p_token: state.token }); },
     settings: function () {
