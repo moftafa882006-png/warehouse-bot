@@ -285,39 +285,73 @@
 
   function safe(fn) { return fn().catch(function () { return null; }); }
 
-  function bucketRow(b) {
+  function mixEditor(items, initial) {
+    var val = {};
+    (initial || []).forEach(function (m) { val[m.item] = Number(m.kg); });
+    var box = h('div', null);
+    var sel = h('select', { 'aria-label': 'صنف' });
+    (items || []).forEach(function (n) { sel.appendChild(h('option', { value: n, text: n })); });
+    var kgIn = h('input', { type: 'number', inputmode: 'decimal', min: '0.1', step: '0.1', dir: 'ltr', placeholder: 'كجم لكل جردل' });
+    kgIn.style.margin = '0'; kgIn.style.width = '110px';
+    var addB = h('button', { class: 'btn ghost small', type: 'button', text: 'أضف' });
+    function render() {
+      box.textContent = '';
+      var keys = Object.keys(val);
+      if (!keys.length) { box.appendChild(h('div', { class: 'muted', style: 'font-size:11px', text: 'مفيش أصناف في التشكيلة' })); return; }
+      keys.forEach(function (k) {
+        box.appendChild(h('div', { style: 'display:flex;align-items:center;gap:8px;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--line)' },
+          h('div', { style: 'min-width:0;line-height:1.35;white-space:normal;overflow-wrap:anywhere', text: k }),
+          h('div', { style: 'display:flex;align-items:center;gap:6px' },
+            h('span', { style: 'color:var(--gold-2);font-weight:600;white-space:nowrap', text: money2(val[k]) + ' كجم' }),
+            h('button', { class: 'btn ghost small', type: 'button', text: 'مسح', onclick: function () { delete val[k]; render(); } }))));
+      });
+    }
+    addB.addEventListener('click', function () {
+      var n = sel.value, kg = Number(kgIn.value);
+      if (!n) return;
+      if (!kg || kg <= 0) { toast('اكتب كيلو لكل جردل', 'err'); return; }
+      val[n] = kg; kgIn.value = ''; render();
+    });
+    render();
+    return { el: h('div', null, box,
+        h('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:8px' }, sel, kgIn, addB)),
+      value: function () { return val; } };
+  }
+
+  function bucketRow(b, items) {
     if (bucketEdit === b.id) {
       var nm = h('input', { type: 'text', value: b.name, maxlength: '40', 'aria-label': 'اسم النوع' });
       var wt = h('input', { type: 'number', value: String(b.weight_kg), min: '0.5', step: '0.5', dir: 'ltr', 'aria-label': 'الوزن بالكيلو' });
       var pr = h('input', { type: 'number', value: String(b.price_per_kg), min: '0', step: '1', dir: 'ltr', 'aria-label': 'سعر الكيلو' });
-      var mx = h('input', { type: 'text', value: b.mix_note || '', maxlength: '200', 'aria-label': 'التشكيلة للكيلو' });
-      [nm, wt, pr, mx].forEach(function (e) { e.style.margin = '6px 0'; });
+      [nm, wt, pr].forEach(function (e) { e.style.margin = '6px 0'; });
+      var ed = mixEditor(items, b.mix || []);
       function save() {
-        var v = { p_token: state.token, p_id: b.id, p_name: nm.value.trim(), p_weight: Number(wt.value),
-          p_price: Number(pr.value || 0), p_mix: mx.value.trim() };
-        if (!v.p_name) { toast('اكتب اسم النوع', 'err'); return; }
-        if (!v.p_weight || v.p_weight <= 0) { toast('الوزن لازم يكون أكبر من صفر', 'err'); return; }
-        rpc('wh_bucket_update', v).then(function (res) {
+        if (!nm.value.trim()) { toast('اكتب اسم النوع', 'err'); return; }
+        if (!Number(wt.value) || Number(wt.value) <= 0) { toast('الوزن لازم يكون أكبر من صفر', 'err'); return; }
+        rpc('wh_bucket_save', { p_token: state.token, p_id: b.id, p_name: nm.value.trim(),
+          p_weight: Number(wt.value), p_price: Number(pr.value || 0), p_mix_note: b.mix_note || '',
+          p_items: ed.value() }).then(function (res) {
           if (res && res.error === 'exists') { toast('فيه نوع تاني بنفس الاسم', 'err'); return; }
-          if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٤٠ حرف', 'err'); return; }
-          if (res && res.error === 'bad_weight') { toast('الوزن مش مظبوط', 'err'); return; }
-          if (res && res.error === 'bad_price') { toast('السعر مش مظبوط', 'err'); return; }
-          if (res && res.error) { toast('مش قادر أحفظ', 'err'); return; }
+          if (res && res.error) { toast('مش قادر أحفظ — ' + (res.item || res.error), 'err'); return; }
           bucketEdit = null; toast('اتعدّل نوع الجردل', 'ok'); go('overview');
         }).catch(function (err) { if (!handleAuthError(err)) toast('مش قادر أحفظ', 'err'); });
       }
-      return h('div', { style: 'padding:8px 0;border-bottom:1px solid var(--line)' }, nm, wt, pr, mx,
-        h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
+      return h('div', { style: 'padding:8px 0;border-bottom:1px solid var(--line)' }, nm, wt, pr,
+        h('div', { class: 'muted', style: 'font-size:11px;margin-top:8px', text: 'التشكيلة — كيلو من كل صنف لكل جردل' }),
+        ed.el,
+        h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;margin-top:8px' },
           h('button', { class: 'btn gold small', text: 'احفظ', onclick: save }),
           h('button', { class: 'btn ghost small', text: 'إلغاء', onclick: function () { bucketEdit = null; go('overview'); } })));
     }
+    var mix = b.mix || [];
     return h('div', { style: 'padding:10px 0;border-bottom:1px solid var(--line)' },
       h('div', { style: 'font-weight:600;line-height:1.4;white-space:normal;overflow-wrap:anywhere', text: b.name }),
       h('div', { style: 'color:var(--gold-2);font-weight:700;margin:3px 0 2px',
         text: money2(b.weight_kg) + ' كجم · ' + money2(b.price_per_kg) + ' ج/كجم' }),
-      b.mix_note
-        ? h('div', { class: 'muted', style: 'font-size:11px;margin:0 0 8px;line-height:1.5;white-space:normal;overflow-wrap:anywhere', text: 'التشكيلة للكيلو: ' + b.mix_note })
-        : null,
+      mix.length
+        ? h('div', { class: 'muted', style: 'font-size:11px;margin:0 0 8px;line-height:1.7;white-space:normal;overflow-wrap:anywhere',
+            text: 'التشكيلة: ' + mix.map(function (m) { return m.item + ' ' + money2(m.kg) + ' كجم'; }).join(' · ') })
+        : h('div', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'مفيش تشكيلة متسجلة' }),
       h('div', { style: 'display:flex;gap:6px;flex-wrap:wrap' },
         h('button', { class: 'btn ghost small', text: 'تعديل', onclick: function () { bucketEdit = b.id; go('overview'); } }),
         h('button', { class: 'btn ghost small', text: 'مسح', onclick: function () {
@@ -330,25 +364,24 @@
 
   function bucketCard(d) {
     var list = d.buckets || [];
+    var items = d.stockItems || [];
     var nameIn = h('input', { type: 'text', placeholder: 'مثال: جردل 25 كجم', maxlength: '40' });
     var wIn = h('input', { type: 'number', inputmode: 'decimal', min: '0.5', step: '0.5', dir: 'ltr', placeholder: 'الوزن بالكيلو' });
     var pIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', dir: 'ltr', placeholder: 'سعر الكيلو' });
-    var mixIn = h('input', { type: 'text', placeholder: 'التشكيلة للكيلو — مثال: زيتون + فلفل + ملح', maxlength: '200' });
+    var ed = mixEditor(items, []);
     var addBtn = h('button', { class: 'btn gold', text: 'أضف نوع الجردل' });
     addBtn.addEventListener('click', function () {
-      var v = { p_token: state.token, p_name: nameIn.value.trim(), p_weight: Number(wIn.value),
-        p_price: Number(pIn.value || 0), p_mix: mixIn.value.trim() };
-      if (!v.p_name) { toast('اكتب اسم النوع', 'err'); return; }
-      if (!v.p_weight || v.p_weight <= 0) { toast('الوزن لازم يكون أكبر من صفر', 'err'); return; }
+      var nmv = nameIn.value.trim();
+      if (!nmv) { toast('اكتب اسم النوع', 'err'); return; }
+      if (!Number(wIn.value) || Number(wIn.value) <= 0) { toast('الوزن لازم يكون أكبر من صفر', 'err'); return; }
       addBtn.disabled = true;
-      rpc('wh_bucket_add', v).then(function (res) {
+      rpc('wh_bucket_save', { p_token: state.token, p_id: null, p_name: nmv,
+        p_weight: Number(wIn.value), p_price: Number(pIn.value || 0), p_mix_note: '',
+        p_items: ed.value() }).then(function (res) {
         addBtn.disabled = false;
         if (res && res.error === 'exists') { toast('النوع ده موجود بالفعل', 'err'); return; }
-        if (res && res.error === 'bad_name') { toast('الاسم لازم من ١ لـ ٤٠ حرف', 'err'); return; }
-        if (res && res.error === 'bad_weight') { toast('الوزن مش مظبوط', 'err'); return; }
-        if (res && res.error === 'bad_price') { toast('السعر مش مظبوط', 'err'); return; }
-        if (res && res.error) { toast('مش قادر أضيف', 'err'); return; }
-        toast('اتضاف نوع الجردل: ' + v.p_name, 'ok'); go('overview');
+        if (res && res.error) { toast('مش قادر أضيف — ' + (res.item || res.error), 'err'); return; }
+        toast('اتضاف نوع الجردل: ' + nmv, 'ok'); go('overview');
       }).catch(function (err) {
         addBtn.disabled = false;
         if (!handleAuthError(err)) toast('مش قادر أضيف', 'err');
@@ -356,14 +389,14 @@
     });
     return h('div', { class: 'card' },
       h('div', { class: 'card-head' }, h('h3', { text: 'نوع الجردل' }), h('span', { class: 'muted', text: list.length + ' نوع' })),
-      h('p', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'عرّفه مرة واحدة: اسمه، وزنه بالكيلو، سعره للكيلو، والتشكيلة اللي جواه لكل كيلو. بعد كده تختاره وقت إضافة صنف.' }),
+      h('p', { class: 'muted', style: 'font-size:11px;margin:0 0 8px', text: 'عرّفه مرة واحدة: اسمه، وزنه بالكيلو، سعره للكيلو، والتشكيلة — كام كيلو من كل صنف جوه الجردل.' }),
       list.length
-        ? h('div', null, list.map(function (b) { return bucketRow(b); }))
+        ? h('div', null, list.map(function (b) { return bucketRow(b, items); }))
         : h('div', { class: 'empty', text: 'مفيش أنواع لسه — ضيف من تحت' }),
       h('label', { text: 'اسم النوع' }), nameIn,
       h('label', { text: 'الوزن بالكيلو' }), wIn,
       h('label', { text: 'سعر الكيلو' }), pIn,
-      h('label', { text: 'التشكيلة للكيلو' }), mixIn,
+      h('label', { text: 'التشكيلة — كيلو من كل صنف لكل جردل' }), ed.el,
       addBtn);
   }
 
@@ -982,7 +1015,11 @@
   /* ---------------- تشغيلة إنتاج ---------------- */
   function screenRuns(d) {
     var buckets = (d && d.buckets) || [];
-    var stock = ((d && d.stock) || []).filter(function (i) { return Number(i.remaining) > 0; });
+    var mixNames = {};
+    buckets.forEach(function (b) { (b.mix || []).forEach(function (m) { mixNames[m.item] = 1; }); });
+    var stock = ((d && d.stock) || []).filter(function (i) {
+      return Number(i.remaining) > 0 || mixNames[i.item];
+    });
     var runs = (d && d.runs) || [];
 
     var typeSel = h('select', { 'aria-label': 'نوع الجردل' });
@@ -1029,6 +1066,22 @@
       return { w: w, nb: nb, extra: extra, mat: mat, totalKg: totalKg, cost: cost,
         perBucket: nb > 0 ? cost / nb : 0, revenue: sell * nb, profit: sell * nb - cost };
     }
+    var byId = {};
+    buckets.forEach(function (b) { byId[String(b.id)] = b; });
+    function prefill() {
+      var b = byId[String(typeSel.value)];
+      var nb = Number(nbIn.value) || 0;
+      if (!b || !nb) return;
+      var mix = b.mix || [];
+      stock.forEach(function (it) {
+        var hit = null;
+        for (var i = 0; i < mix.length; i++) { if (mix[i].item === it.item) { hit = mix[i]; break; } }
+        mats[it.item].value = hit ? String(Math.round(Number(hit.kg) * nb * 1000) / 1000) : '';
+      });
+      upd();
+    }
+    typeSel.addEventListener('change', prefill);
+    nbIn.addEventListener('input', prefill);
     function upd() {
       var c = calc();
       summary.textContent = 'إجمالي الكيلو: ' + money2(c.totalKg) + ' كجم · تكلفة الخامات: ' + money(c.mat) + ' ج' +
@@ -1369,6 +1422,8 @@
       ]).then(function (r) {
         var d = withKg(r[0], r[1]);
         d.buckets = (r[2] && r[2].types) || [];
+        d.stockItems = ((r[1] && r[1].items) || []).filter(function (i) { return Number(i.remaining) > 0; })
+          .map(function (i) { return i.item; });
         return d;
       });
     },
