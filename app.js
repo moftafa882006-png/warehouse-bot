@@ -390,7 +390,17 @@
         p_weight: Number(wIn.value), p_price: Number(pIn.value || 0), p_mix_note: '',
         p_items: ed.value() }).then(function (res) {
         addBtn.disabled = false;
-        if (res && res.error === 'exists') { toast('النوع ده موجود بالفعل', 'err'); return; }
+        if (res && res.error === 'exists') {
+          var ex = null;
+          for (var i = 0; i < list.length; i++) { if (list[i].name === nmv) { ex = list[i]; break; } }
+          if (!ex) { toast('النوع ده موجود بالفعل', 'err'); return; }
+          return rpc('wh_bucket_save', { p_token: state.token, p_id: ex.id, p_name: nmv,
+            p_weight: Number(wIn.value), p_price: Number(pIn.value || 0), p_mix_note: ex.mix_note || '',
+            p_items: ed.value() }).then(function (r2) {
+            if (r2 && r2.error) { toast('مش قادر أحفظ — ' + (r2.item || r2.error), 'err'); return; }
+            toast('اتحدّث نوع الجردل: ' + nmv, 'ok'); go('overview');
+          });
+        }
         if (res && res.error) { toast('مش قادر أضيف — ' + (res.item || res.error), 'err'); return; }
         toast('اتضاف نوع الجردل: ' + nmv, 'ok'); go('overview');
       }).catch(function (err) {
@@ -1210,6 +1220,8 @@
     }
     typeSel.addEventListener('change', prefill);
     nbIn.addEventListener('input', prefill);
+    if (buckets.length && !nbIn.value) nbIn.value = '1';
+    prefill();
     function upd() {
       var c = calc();
       summary.textContent = 'إجمالي الكيلو: ' + money2(c.totalKg) + ' كجم · تكلفة الخامات: ' + money(c.mat) + ' ج' +
