@@ -93,12 +93,12 @@
   }
   var ROLE_AR = { owner: 'صاحب الورشة', accountant: 'المحاسب', supervisor: 'مشرف المخزن' };
   var TABS = {
-    owner: ['overview', 'stock', 'items', 'reports', 'log', 'settings'],
-    accountant: ['overview', 'stock', 'items', 'reports'],
+    owner: ['overview', 'runs', 'stock', 'items', 'reports', 'log', 'settings'],
+    accountant: ['overview', 'runs', 'stock', 'items', 'reports'],
     supervisor: ['log']
   };
-  var TAB_LABEL = { overview: 'نظرة عامة', stock: 'المخزون', items: 'الأصناف', reports: 'التقارير', log: 'تسجيل', settings: 'الإعدادات' };
-  var TAB_ICON = { overview: 'overview', stock: 'stock', items: 'items', reports: 'reports', log: 'log', settings: 'settings' };
+  var TAB_LABEL = { overview: 'نظرة عامة', runs: 'الإنتاج', stock: 'المخزون', items: 'الأصناف', reports: 'التقارير', log: 'تسجيل', settings: 'الإعدادات' };
+  var TAB_ICON = { overview: 'overview', runs: 'items', stock: 'stock', items: 'items', reports: 'reports', log: 'log', settings: 'settings' };
 
   /* ---------------- toast ---------------- */
   var toastTimer = null;
@@ -979,6 +979,138 @@
   }
 
 
+  /* ---------------- تشغيلة إنتاج ---------------- */
+  function screenRuns(d) {
+    var buckets = (d && d.buckets) || [];
+    var stock = ((d && d.stock) || []).filter(function (i) { return Number(i.remaining) > 0; });
+    var runs = (d && d.runs) || [];
+
+    var typeSel = h('select', { 'aria-label': 'نوع الجردل' });
+    buckets.forEach(function (b) {
+      var o = h('option', { value: String(b.id), text: b.name + ' — ' + money2(b.weight_kg) + ' كجم' });
+      o.setAttribute('data-weight', String(b.weight_kg));
+      typeSel.appendChild(o);
+    });
+    var nbIn = h('input', { type: 'number', inputmode: 'numeric', min: '1', step: '1', dir: 'ltr', placeholder: 'مثال: 100' });
+    var extraIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', dir: 'ltr', placeholder: 'اختياري' });
+    var wholeIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', dir: 'ltr', placeholder: 'ج.م للجردل' });
+    var sellIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', dir: 'ltr', placeholder: 'ج.م للجردل' });
+    var summary = h('div', { class: 'muted', style: 'font-size:12px;line-height:1.9;margin-top:10px' });
+    var msg = h('p', { class: 'msg' });
+    var goBtn = h('button', { class: 'btn gold', text: 'سجّل التشغيلة' });
+
+    var mats = {};
+    var matInputs = stock.map(function (it) {
+      var inp = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', dir: 'ltr', placeholder: 'كجم', style: 'width:92px;margin:0' });
+      mats[it.item] = inp;
+      return h('div', { style: 'display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--line)' },
+        h('div', { style: 'min-width:0' },
+          h('div', { style: 'line-height:1.35;white-space:normal;overflow-wrap:anywhere', text: it.item }),
+          h('div', { class: 'muted', style: 'font-size:10px', text: kgTxt(itemKg(it)) + ' متبقي' })),
+        inp);
+    });
+
+    function typeWeight() {
+      var o = typeSel.options[typeSel.selectedIndex];
+      return o ? Number(o.getAttribute('data-weight')) || 0 : 0;
+    }
+    function calc() {
+      var w = typeWeight();
+      var nb = Number(nbIn.value) || 0;
+      var extra = Number(extraIn.value) || 0;
+      var mat = 0;
+      stock.forEach(function (it) {
+        var kg = Number(mats[it.item].value) || 0;
+        if (kg > 0) mat += kg * (Number(it.price) || 0);
+      });
+      var totalKg = nb * w;
+      var cost = mat + extra;
+      var sell = Number(sellIn.value) || 0;
+      return { w: w, nb: nb, extra: extra, mat: mat, totalKg: totalKg, cost: cost,
+        perBucket: nb > 0 ? cost / nb : 0, revenue: sell * nb, profit: sell * nb - cost };
+    }
+    function upd() {
+      var c = calc();
+      summary.textContent = 'إجمالي الكيلو: ' + money2(c.totalKg) + ' كجم · تكلفة الخامات: ' + money(c.mat) + ' ج' +
+        ' · إجمالي التكلفة: ' + money(c.cost) + ' ج · تكلفة الجردل: ' + money2(c.perBucket) + ' ج' +
+        (c.revenue > 0 ? ' · البيع: ' + money(c.revenue) + ' ج · الربح: ' + money(c.profit) + ' ج' : '');
+    }
+    [typeSel, nbIn, extraIn, wholeIn, sellIn].forEach(function (el) { el.addEventListener('input', upd); el.addEventListener('change', upd); });
+    matInputs.forEach(function (row) {
+      var inp = row.querySelector('input');
+      if (inp) inp.addEventListener('input', upd);
+    });
+
+    goBtn.addEventListener('click', function () {
+      msg.textContent = '';
+      var nb = Number(nbIn.value) || 0;
+      if (!typeSel.value) { toast('اختار نوع الجردل', 'err'); return; }
+      if (nb <= 0) { toast('اكتب عدد الجردلات', 'err'); return; }
+      var items = {};
+      var any = false;
+      Object.keys(mats).forEach(function (n) {
+        var kg = Number(mats[n].value) || 0;
+        if (kg > 0) { items[n] = kg; any = true; }
+      });
+      if (!any) { toast('اكتب الخامات المستخدمة بالكيلو', 'err'); return; }
+      goBtn.disabled = true;
+      rpc('wh_run_create', {
+        p_token: state.token, p_type_id: Number(typeSel.value), p_buckets: nb,
+        p_extra: Number(extraIn.value || 0), p_wholesale: Number(wholeIn.value || 0),
+        p_sell: Number(sellIn.value || 0), p_items: items
+      }).then(function (res) {
+        goBtn.disabled = false;
+        if (res && res.error) {
+          var map = { bad_type: 'نوع الجردل مش مظبوط', bad_buckets: 'عدد الجردلات مش مظبوط',
+            bad_extra: 'التكلفة الإضافية مش مظبوطة', bad_qty: 'كمية خام غلط',
+            unknown_item: 'صنف مش موجود', no_weight: 'صنف من غير وزن برميل',
+            not_enough: 'الكمية أكبر من المتاح' };
+          toast((map[res.error] || 'مش قادر أسجّل') + (res.item ? ' (' + res.item + ')' : ''), 'err');
+          return;
+        }
+        toast('اتسجلت التشغيلة — تكلفة الجردل ' + money2(res.cost_per_bucket) + ' ج', 'ok');
+        go('runs');
+      }).catch(function (err) {
+        goBtn.disabled = false;
+        if (!handleAuthError(err)) toast('مش قادر أسجّل التشغيلة', 'err');
+      });
+    });
+
+    var history = runs.length
+      ? h('div', null, runs.map(function (r) {
+          return h('div', { style: 'padding:10px 0;border-bottom:1px solid var(--line)' },
+            h('div', { style: 'font-weight:600;line-height:1.4', text: r.type_name + ' · ' + money2(r.buckets) + ' جردل' }),
+            h('div', { style: 'color:var(--gold-2);font-weight:700;margin:3px 0 2px', text: money2(r.total_kg) + ' كجم' }),
+            h('div', { class: 'muted', style: 'font-size:11px;line-height:1.7;white-space:normal' },
+              'تكلفة الجردل ' + money2(r.cost_per_bucket) + ' ج · إجمالي التكلفة ' + money(r.total_cost) + ' ج' +
+              (Number(r.sell_per_bucket) > 0 ? ' · ربح ' + money(r.profit) + ' ج' : '')),
+            h('div', { class: 'muted', style: 'font-size:10px', text: dayLabel(r.day) }));
+        }))
+      : h('div', { class: 'empty', text: 'مفيش تشغيلات لسه' });
+
+    return h('div', null,
+      pageHead('تشغيلة إنتاج', 'اختار نوع الجردل، عدد الجردلات، والخامات اللي استخدمتها'),
+      buckets.length
+        ? h('div', { class: 'card' },
+            h('div', { class: 'card-head' }, h('h3', { text: 'تشغيلة جديدة' })),
+            h('label', { text: 'نوع الجردل' }), typeSel,
+            h('label', { text: 'عدد الجردلات' }), nbIn,
+            h('label', { text: 'تكلفة إضافية (اختياري)' }), extraIn,
+            h('label', { text: 'سعر الجملة للجردل' }), wholeIn,
+            h('label', { text: 'سعر البيع للجردل' }), sellIn,
+            summary,
+            msg, goBtn)
+        : h('div', { class: 'card' }, h('p', { class: 'muted', text: 'عرّف نوع جردل الأول من الشاشة الأولى.' })),
+      stock.length
+        ? h('div', { class: 'card' },
+            h('div', { class: 'card-head' }, h('h3', { text: 'الخامات المستخدمة (كجم)' })),
+            h('div', null, matInputs))
+        : h('div', { class: 'card' }, h('p', { class: 'muted', text: 'مفيش أصناف في المخزون.' })),
+      h('div', { class: 'card' },
+        h('div', { class: 'card-head' }, h('h3', { text: 'آخر التشغيلات' }), h('span', { class: 'muted', text: runs.length + ' تشغيلة' })),
+        history));
+  }
+
   /* ---------------- تعديل وإضافة أصناف ---------------- */
   var itemsEdit = null;
   var typeEdit = null;
@@ -1251,6 +1383,15 @@
         return d;
       });
     },
+    runs: function () {
+      return Promise.all([
+        safe(function () { return rpc('wh_runs_list', { p_token: state.token }); }),
+        safe(function () { return rpc('wh_bucket_list', { p_token: state.token }); }),
+        rpc('wh_stock_view2', { p_token: state.token })
+      ]).then(function (r) {
+        return { runs: (r[0] && r[0].runs) || [], buckets: (r[1] && r[1].types) || [], stock: (r[2] && r[2].items) || [] };
+      });
+    },
     settings: function () {
       return Promise.all([
         rpc('wh_settings2', { p_token: state.token }),
@@ -1288,6 +1429,7 @@
       else if (tab === 'overview') view.appendChild(screenOverview(data));
       else if (tab === 'log') view.appendChild(screenLog(data));
       else if (tab === 'items') view.appendChild(screenItems(data));
+      else if (tab === 'runs') view.appendChild(screenRuns(data));
       else if (tab === 'settings') view.appendChild(screenSettings(data.settings, data.users));
     }).catch(function (err) {
       view.textContent = '';
