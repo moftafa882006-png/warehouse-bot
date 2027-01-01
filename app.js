@@ -753,7 +753,6 @@
       });
     });
 
-    var typeEdit = null;
     function typeRow(t) {
       if (typeEdit === t.id) {
         var tn = h('input', { type: 'text', value: t.name, maxlength: '40', 'aria-label': 'اسم النوع' });
@@ -896,6 +895,7 @@
 
   /* ---------------- تعديل وإضافة أصناف ---------------- */
   var itemsEdit = null;
+  var typeEdit = null;
 
   function typeSelect(types, selectedId) {
     var sel = h('select', { 'aria-label': 'نوع البرميل' });
