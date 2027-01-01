@@ -705,13 +705,13 @@
         var v = (Number(inp.value) || 0) * (Number(it.weight_kg) || 0);
         valSpan.textContent = v > 0 ? money(v) + ' ج' : '—';
       });
-      var row = h('div', { class: 'row', style: 'padding:3px 0' },
-        h('div', { class: 'name', style: 'flex:1;min-width:0' },
-          h('div', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', text: it.name }),
-          h('div', { class: 'muted', style: 'font-size:10px', text: money(itemKg(it)) + ' كجم · ' + money2(it.type_weight) + ' كجم للبرميل' })),
-        inp,
-        h('span', { class: 'muted', text: 'ج/كجم' }),
-        valSpan);
+      var row = h('div', { style: 'padding:10px 0;border-bottom:1px solid var(--line)' },
+        h('div', { style: 'font-weight:600;line-height:1.4;white-space:normal;overflow-wrap:anywhere', text: it.name }),
+        h('div', { class: 'muted', style: 'font-size:11px;margin:3px 0 8px', text: money(itemKg(it)) + ' كجم · ' + money2(it.type_weight) + ' كجم للبرميل' }),
+        h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' },
+          inp,
+          h('span', { class: 'muted', text: 'ج/كجم' }),
+          valSpan));
       row.setAttribute('data-name', it.name);
       row.setAttribute('data-key', arNorm(it.name));
       priceRows.push(row);
@@ -1008,9 +1008,8 @@
     minus.addEventListener('click', function () { apply(-1); });
 
     return h('div', { style: 'padding:10px 0;border-bottom:1px solid var(--line)' },
-      h('div', { style: 'display:flex;align-items:baseline;gap:8px;justify-content:space-between' },
-        h('div', { style: 'font-weight:600', text: it.name }),
-        h('div', { style: 'color:var(--gold-2);font-weight:700;white-space:nowrap', text: kgTxt(kgOf(it)) })),
+      h('div', { style: 'font-weight:600;line-height:1.4;white-space:normal;overflow-wrap:anywhere', text: it.name }),
+      h('div', { style: 'color:var(--gold-2);font-weight:700;margin:3px 0 2px', text: kgTxt(kgOf(it)) }),
       h('div', { class: 'muted', style: 'font-size:11px;margin:2px 0 8px',
         text: 'باقي ' + money2(it.remaining) + ' برميل × ' + money2(barrelKgOf(it)) + ' كجم للبرميل' }),
       h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap' },
