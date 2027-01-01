@@ -1021,6 +1021,7 @@
 
   function screenItems(d) {
     var items = (d && d.items) || [];
+    var types = (d && d.types) || [];
     var nameIn = h('input', { type: 'text', placeholder: 'مثال: زيتون طبيعي', maxlength: '60' });
     var bwIn = h('input', { type: 'number', inputmode: 'decimal', min: '0.5', step: '0.5', dir: 'ltr',
       placeholder: 'مثال: 120' });
