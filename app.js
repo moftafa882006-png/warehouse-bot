@@ -531,8 +531,39 @@
     return { b64: btoa(bin), mime: 'audio/wav' };
   }
 
+  function normAr(v) {
+    return String(v || '').replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+      .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+      .replace(/\u0649/g, '\u064A').replace(/\u0629/g, '\u0647')
+      .toLowerCase().trim();
+  }
+
+  /* يشوف الكلام فيه اسم نوع جردل + عدد جردلات */
+  function findRunIntent(text, buckets) {
+    var t = normAr(text);
+    if (!t) return null;
+    var hit = null, i, nm;
+    for (i = 0; i < (buckets || []).length; i++) {
+      nm = normAr(buckets[i].name);
+      if (nm && t.indexOf(nm) >= 0) { hit = buckets[i]; break; }
+    }
+    if (!hit) return null;
+    var idx = t.indexOf(normAr(hit.name));
+    var tail = t.slice(idx + normAr(hit.name).length);
+    var m = tail.match(/(\d{1,5})/);
+    var num = m ? Number(m[1]) : null;
+    if (num === null) {
+      var head = t.slice(0, idx).replace(/[\s.]+$/, '');
+      var m2 = head.match(/(\d{1,5})$/);
+      if (m2) num = Number(m2[1]);
+    }
+    return { type: hit, count: num };
+  }
+
   function screenLog(d) {
     var items = d.items || [];
+    var buckets = d.buckets || [];
+    var stock = d.stock || [];
     var today = d.date || new Date().toISOString().slice(0, 10);
     var dateInput = h('input', { type: 'date', value: today, max: today, id: 'log-date' });
     var revInput = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', placeholder: '0', id: 'log-rev' });
@@ -623,6 +654,87 @@
         h('div', { style: 'margin-top:12px' }, save, cancel));
     }
 
+    /* تشغيلة إنتاج من الكلام */
+    function showRunDraft(intent) {
+      confirmBox.textContent = '';
+      aiMsg.textContent = '';
+      var b = intent.type;
+      if (!b) return;
+      if (!intent.count || intent.count <= 0) {
+        aiMsg.textContent = 'فهمت نوع الجردل «' + b.name + '» بس مش لاقي عدد الجردلات — قول مثلًا: ' + b.name + ' ١٠٠ جردل';
+        return;
+      }
+      var mix = b.mix || [];
+      if (!mix.length) {
+        aiMsg.textContent = 'نوع الجردل «' + b.name + '» ملوش تشكيلة متسجلة — سجّلها الأول من الشاشة الأولى.';
+        return;
+      }
+      var priceOf = {}, have = {};
+      stock.forEach(function (s) { priceOf[s.item] = Number(s.price) || 0; have[s.item] = Number(s.remaining) > 0; });
+      var missing = [];
+      var rows = mix.map(function (m) {
+        var kg = Math.round(Number(m.kg) * intent.count * 1000) / 1000;
+        if (!have[m.item]) missing.push(m.item);
+        return { item: m.item, kg: kg };
+      });
+      var items = {};
+      rows.forEach(function (r) { items[r.item] = r.kg; });
+      var mat = 0;
+      rows.forEach(function (r) { mat += r.kg * (priceOf[r.item] || 0); });
+
+      var sellIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', dir: 'ltr', placeholder: 'سعر البيع للجردل' });
+      var extraIn = h('input', { type: 'number', inputmode: 'numeric', min: '0', step: '1', dir: 'ltr', placeholder: 'تكلفة إضافية (اختياري)' });
+      var sum = h('div', { class: 'muted', style: 'font-size:12px;line-height:1.9;margin-top:8px' });
+      function upd() {
+        var sell = Number(sellIn.value) || 0, extra = Number(extraIn.value) || 0;
+        var cost = mat + extra;
+        sum.textContent = 'إجمالي الكيلو: ' + money2(intent.count * Number(b.weight_kg)) + ' كجم' +
+          ' · تكلفة الخامات: ' + money(mat) + ' ج · إجمالي التكلفة: ' + money(cost) + ' ج' +
+          ' · تكلفة الجردل: ' + money2(cost / intent.count) + ' ج' +
+          (sell > 0 ? ' · البيع: ' + money(sell * intent.count) + ' ج · الربح: ' + money(sell * intent.count - cost) + ' ج' : '');
+      }
+      sellIn.addEventListener('input', upd);
+      extraIn.addEventListener('input', upd);
+      upd();
+
+      var save = h('button', { class: 'btn gold', text: 'تأكيد التشغيلة' });
+      var cancel = h('button', { class: 'btn ghost', style: 'margin-top:8px', text: 'إلغاء' });
+      save.addEventListener('click', function () {
+        save.disabled = true;
+        rpc('wh_run_create', { p_token: state.token, p_type_id: b.id, p_buckets: intent.count,
+          p_extra: Number(extraIn.value || 0), p_wholesale: 0, p_sell: Number(sellIn.value || 0),
+          p_items: items }).then(function (res) {
+          save.disabled = false;
+          if (res && res.error) {
+            toast((res.error === 'not_enough' ? 'الكمية أكبر من المتاح' : 'مش قادر أسجّل التشغيلة') + (res.item ? ' (' + res.item + ')' : ''), 'err');
+            return;
+          }
+          toast('اتسجلت التشغيلة — تكلفة الجردل ' + money2(res.cost_per_bucket) + ' ج', 'ok');
+          go('log');
+        }).catch(function (err) { save.disabled = false; if (!handleAuthError(err)) toast('مش قادر أسجّل', 'err'); });
+      });
+      cancel.addEventListener('click', function () { confirmBox.textContent = ''; });
+
+      confirmBox.appendChild(h('div', { class: 'card', style: 'border-color:#3a2f18;background:linear-gradient(165deg,#1c1710,#111116 70%)' },
+        h('div', { class: 'card-head' },
+          h('h3', { text: 'تشغيلة إنتاج' }),
+          h('span', { class: 'badge gold', text: 'راجعها قبل الحفظ' })),
+        h('div', { style: 'margin:4px 0 8px' },
+          h('div', { style: 'font-weight:700;color:var(--gold-2)', text: b.name + ' · ' + money2(intent.count) + ' جردل' })),
+        h('div', null, rows.map(function (r) {
+          return h('div', { class: 'row', style: 'padding:4px 0' },
+            h('span', { class: 'name', style: 'flex:1', text: r.item }),
+            h('span', { class: 'num', style: 'text-align:left', text: money2(r.kg) + ' كجم' }));
+        })),
+        missing.length
+          ? h('p', { class: 'muted', style: 'color:var(--red);margin-top:6px', text: 'مش في المخزون: ' + missing.join('، ') })
+          : null,
+        h('label', { text: 'سعر البيع للجردل' }), sellIn,
+        h('label', { text: 'تكلفة إضافية' }), extraIn,
+        sum,
+        h('div', { style: 'margin-top:12px' }, save, cancel)));
+    }
+
     function runAi(payload) {
       aiMsg.textContent = '';
       confirmBox.textContent = '';
@@ -632,6 +744,9 @@
       aiParse(payload).then(function (res) {
         aiMsg.textContent = '';
         aiMsg.style.color = '';
+        var tr = (res && res.draft && res.draft.transcript) || '';
+        var intent = tr ? findRunIntent(tr, buckets) : null;
+        if (intent) { showRunDraft(intent); return; }
         confirmBox.appendChild(draftCard(res.draft));
       }).catch(function (err) {
         aiMsg.style.color = '';
@@ -644,6 +759,8 @@
     aiBtn.addEventListener('click', function () {
       var t = aiText.value.trim();
       if (!t) { aiMsg.textContent = 'اكتب حاجة الأول'; return; }
+      var intent = findRunIntent(t, buckets);
+      if (intent) { showRunDraft(intent); return; }
       runAi({ text: t });
     });
 
@@ -1438,7 +1555,18 @@
         return d;
       });
     },
-    log: function () { return rpc('wh_log_screen', { p_token: state.token }); },
+    log: function () {
+      return Promise.all([
+        rpc('wh_log_screen', { p_token: state.token }),
+        safe(function () { return rpc('wh_bucket_list', { p_token: state.token }); }),
+        safe(function () { return rpc('wh_stock_view2', { p_token: state.token }); })
+      ]).then(function (r) {
+        var d = r[0] || {};
+        d.buckets = (r[1] && r[1].types) || [];
+        d.stock = (r[2] && r[2].items) || [];
+        return d;
+      });
+    },
     items: function () {
       return Promise.all([
         rpc('wh_items_v2', { p_token: state.token }),
